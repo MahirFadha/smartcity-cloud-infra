@@ -1,0 +1,17 @@
+# Environment & Secrets
+.env
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs & Test Outputs
+logs/
+*.log
+tests/results/

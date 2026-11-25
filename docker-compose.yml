@@ -1,0 +1,48 @@
+# ============================================================
+# FILE INDUK: Network Segmentation (5 Isolated Docker Networks)
+# Seluruh service didefinisikan secara modular di folder compose/
+# dan digabungkan otomatis melalui variabel COMPOSE_FILE di .env
+# ============================================================
+
+networks:
+  # 1. Jaringan khusus Honeypot (terisolasi dari backend & database)
+  honeypot_net:
+    name: smartcity_honeypot_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.10.0/24
+
+  # 2. Jaringan pintu masuk publik (WAF, HAProxy, Kong, Web Portal, CDN)
+  frontend_net:
+    name: smartcity_frontend_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.20.0/24
+
+  # 3. Jaringan internal aplikasi, cache, queue, dan object storage (NO external access)
+  backend_net:
+    name: smartcity_backend_net
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.30.0/24
+
+  # 4. Jaringan internal khusus database, pooler, router, & etcd (NO external access)
+  db_net:
+    name: smartcity_db_net
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.40.0/24
+
+  # 5. Jaringan monitoring (cAdvisor, Prometheus, Grafana)
+  monitoring_net:
+    name: smartcity_monitoring_net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.50.0/24
