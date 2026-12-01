@@ -1,0 +1,24 @@
+FROM postgres:16-bookworm
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      patroni \
+      python3-psycopg2 \
+      curl \
+      ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /etc/patroni /var/lib/postgresql/data/pgdata && \
+    chown -R postgres:postgres /etc/patroni /var/lib/postgresql/data && \
+    chmod 700 /var/lib/postgresql/data /var/lib/postgresql/data/pgdata
+
+COPY patroni-s1.yml /etc/patroni/patroni-s1.yml
+COPY patroni-s2.yml /etc/patroni/patroni-s2.yml
+COPY patroni-s3.yml /etc/patroni/patroni-s3.yml
+COPY init-shard.sql /etc/patroni/init-shard.sql
+COPY post_init.sh /etc/patroni/post_init.sh
+
+RUN chown -R postgres:postgres /etc/patroni && \
+    chmod +x /etc/patroni/post_init.sh
+
+USER postgres

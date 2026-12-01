@@ -1,0 +1,5 @@
+"postgres" "SuperSecretPGPass2026!"
+"svc_auth_ro" "AuthReadOnly2026!"
+"svc_kep_rw" "KepReadWrite2026!"
+"svc_pajak_rw" "PajakReadWrite2026!"
+"pgpool_check" "PgpoolCheck2026!"

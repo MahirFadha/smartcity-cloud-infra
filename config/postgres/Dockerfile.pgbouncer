@@ -1,0 +1,17 @@
+FROM debian:bookworm-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      pgbouncer \
+      postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY userlist.txt /etc/pgbouncer/userlist.txt
+COPY pgbouncer-s1.ini /etc/pgbouncer/pgbouncer-s1.ini
+COPY pgbouncer-s2.ini /etc/pgbouncer/pgbouncer-s2.ini
+COPY pgbouncer-s3.ini /etc/pgbouncer/pgbouncer-s3.ini
+
+RUN chown -R postgres:postgres /etc/pgbouncer && \
+    chmod 600 /etc/pgbouncer/userlist.txt
+
+USER postgres

@@ -1,0 +1,17 @@
+FROM debian:bookworm-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      pgpool2 \
+      postgresql-client && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY pool_hba.conf /etc/pgpool2/pool_hba.conf
+COPY pcp.conf /etc/pgpool2/pcp.conf
+COPY pgpool-s1.conf /etc/pgpool2/pgpool-s1.conf
+COPY pgpool-s2.conf /etc/pgpool2/pgpool-s2.conf
+COPY pgpool-s3.conf /etc/pgpool2/pgpool-s3.conf
+
+RUN chown -R postgres:postgres /etc/pgpool2
+
+USER postgres

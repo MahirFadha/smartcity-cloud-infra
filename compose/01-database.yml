@@ -1,0 +1,508 @@
+services:
+  # ============================================================
+  # 9. CONSENSUS & SHARD METADATA (etcd - 172.20.40.10)
+  # ============================================================
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.15
+    container_name: etcd
+    restart: unless-stopped
+    command:
+      - /usr/local/bin/etcd
+      - --name=etcd0
+      - --data-dir=/etcd-data
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      - --listen-peer-urls=http://0.0.0.0:2380
+      - --initial-advertise-peer-urls=http://etcd:2380
+      - --initial-cluster=etcd0=http://etcd:2380
+      - --initial-cluster-token=smartcity-etcd-token
+      - --initial-cluster-state=new
+    volumes:
+      - etcd_data:/etcd-data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.10
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "/usr/local/bin/etcdctl",
+          "--endpoints=http://127.0.0.1:2379",
+          "endpoint",
+          "health",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  # One-shot init untuk menulis peta 12 Logical Shards ke /smartcity/shard_map lalu exit(0)
+  etcd-init:
+    image: quay.io/coreos/etcd:v3.5.15
+    container_name: etcd-init
+    restart: "no"
+    command:
+      - /usr/local/bin/etcdctl
+      - --endpoints=http://etcd:2379
+      - put
+      - /smartcity/shard_map
+      - '{"0":"pgbouncer-s1","1":"pgbouncer-s1","2":"pgbouncer-s1","3":"pgbouncer-s1","4":"pgbouncer-s2","5":"pgbouncer-s2","6":"pgbouncer-s2","7":"pgbouncer-s2","8":"pgbouncer-s3","9":"pgbouncer-s3","10":"pgbouncer-s3","11":"pgbouncer-s3"}'
+    networks:
+      - db_net
+    depends_on:
+      etcd:
+        condition: service_healthy
+
+  # ============================================================
+  # 8A. PHYSICAL SHARD 1 (Logical ID: 0-3)
+  # ============================================================
+  pg-s1-primary:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s1-primary
+    hostname: pg-s1-primary
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s1.yml"]
+    environment:
+      PATRONI_NAME: pg-s1-primary
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s1-primary:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s1-primary:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      SHARD_MIN_LS: "0"
+      SHARD_MAX_LS: "3"
+    volumes:
+      - pg_s1_primary_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.41
+    depends_on:
+      etcd:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -sf http://127.0.0.1:8008/health && PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pg-s1-standby:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s1-standby
+    hostname: pg-s1-standby
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s1.yml"]
+    environment:
+      PATRONI_NAME: pg-s1-standby
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s1-standby:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s1-standby:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    volumes:
+      - pg_s1_standby_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.42
+    depends_on:
+      pg-s1-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8008/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pgpool-s1:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgpool
+    image: smartcity/pgpool:4
+    container_name: pgpool-s1
+    restart: unless-stopped
+    command:
+      [
+        "pgpool",
+        "-n",
+        "-f",
+        "/etc/pgpool2/pgpool-s1.conf",
+        "-F",
+        "/etc/pgpool2/pcp.conf",
+        "-a",
+        "/etc/pgpool2/pool_hba.conf",
+      ]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.31
+    depends_on:
+      pg-s1-primary:
+        condition: service_healthy
+      pg-s1-standby:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -p 5432 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  pgbouncer-s1:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgbouncer
+    image: smartcity/pgbouncer:1
+    container_name: pgbouncer-s1
+    restart: unless-stopped
+    command: ["pgbouncer", "/etc/pgbouncer/pgbouncer-s1.ini"]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.21
+    depends_on:
+      pgpool-s1:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${SVC_AUTH_DB_PASS} psql -h 127.0.0.1 -p 6432 -U ${SVC_AUTH_DB_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # ============================================================
+  # 8B. PHYSICAL SHARD 2 (Logical ID: 4-7)
+  # ============================================================
+  pg-s2-primary:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s2-primary
+    hostname: pg-s2-primary
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s2.yml"]
+    environment:
+      PATRONI_NAME: pg-s2-primary
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s2-primary:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s2-primary:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      SHARD_MIN_LS: "4"
+      SHARD_MAX_LS: "7"
+    volumes:
+      - pg_s2_primary_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.43
+    depends_on:
+      etcd:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -sf http://127.0.0.1:8008/health && PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pg-s2-standby:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s2-standby
+    hostname: pg-s2-standby
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s2.yml"]
+    environment:
+      PATRONI_NAME: pg-s2-standby
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s2-standby:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s2-standby:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    volumes:
+      - pg_s2_standby_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.44
+    depends_on:
+      pg-s2-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8008/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pgpool-s2:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgpool
+    image: smartcity/pgpool:4
+    container_name: pgpool-s2
+    restart: unless-stopped
+    command:
+      [
+        "pgpool",
+        "-n",
+        "-f",
+        "/etc/pgpool2/pgpool-s2.conf",
+        "-F",
+        "/etc/pgpool2/pcp.conf",
+        "-a",
+        "/etc/pgpool2/pool_hba.conf",
+      ]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.32
+    depends_on:
+      pg-s2-primary:
+        condition: service_healthy
+      pg-s2-standby:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -p 5432 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  pgbouncer-s2:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgbouncer
+    image: smartcity/pgbouncer:1
+    container_name: pgbouncer-s2
+    restart: unless-stopped
+    command: ["pgbouncer", "/etc/pgbouncer/pgbouncer-s2.ini"]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.22
+    depends_on:
+      pgpool-s2:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${SVC_AUTH_DB_PASS} psql -h 127.0.0.1 -p 6432 -U ${SVC_AUTH_DB_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # ============================================================
+  # 8C. PHYSICAL SHARD 3 (Logical ID: 8-11)
+  # ============================================================
+  pg-s3-primary:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s3-primary
+    hostname: pg-s3-primary
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s3.yml"]
+    environment:
+      PATRONI_NAME: pg-s3-primary
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s3-primary:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s3-primary:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      SHARD_MIN_LS: "8"
+      SHARD_MAX_LS: "11"
+    volumes:
+      - pg_s3_primary_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.45
+    depends_on:
+      etcd:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "curl -sf http://127.0.0.1:8008/health && PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pg-s3-standby:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.patroni
+    image: smartcity/postgres-patroni:16
+    container_name: pg-s3-standby
+    hostname: pg-s3-standby
+    restart: unless-stopped
+    command: ["patroni", "/etc/patroni/patroni-s3.yml"]
+    environment:
+      PATRONI_NAME: pg-s3-standby
+      PATRONI_RESTAPI_CONNECT_ADDRESS: pg-s3-standby:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: pg-s3-standby:5432
+      PATRONI_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+    volumes:
+      - pg_s3_standby_data:/var/lib/postgresql/data
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.46
+    depends_on:
+      pg-s3-primary:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8008/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 320M
+
+  pgpool-s3:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgpool
+    image: smartcity/pgpool:4
+    container_name: pgpool-s3
+    restart: unless-stopped
+    command:
+      [
+        "pgpool",
+        "-n",
+        "-f",
+        "/etc/pgpool2/pgpool-s3.conf",
+        "-F",
+        "/etc/pgpool2/pcp.conf",
+        "-a",
+        "/etc/pgpool2/pool_hba.conf",
+      ]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.33
+    depends_on:
+      pg-s3-primary:
+        condition: service_healthy
+      pg-s3-standby:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${PGPOOL_SR_CHECK_PASS} psql -h 127.0.0.1 -p 5432 -U ${PGPOOL_SR_CHECK_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  pgbouncer-s3:
+    build:
+      context: ./config/postgres
+      dockerfile: Dockerfile.pgbouncer
+    image: smartcity/pgbouncer:1
+    container_name: pgbouncer-s3
+    restart: unless-stopped
+    command: ["pgbouncer", "/etc/pgbouncer/pgbouncer-s3.ini"]
+    networks:
+      db_net:
+        ipv4_address: 172.20.40.23
+    depends_on:
+      pgpool-s3:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "PGPASSWORD=${SVC_AUTH_DB_PASS} psql -h 127.0.0.1 -p 6432 -U ${SVC_AUTH_DB_USER} -d ${DB_NAME} -c 'SELECT 1' >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+volumes:
+  etcd_data:
+  pg_s1_primary_data:
+  pg_s1_standby_data:
+  pg_s2_primary_data:
+  pg_s2_standby_data:
+  pg_s3_primary_data:
+  pg_s3_standby_data:

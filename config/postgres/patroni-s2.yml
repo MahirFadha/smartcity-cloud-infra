@@ -1,0 +1,58 @@
+scope: cluster-shard-2
+namespace: /service/
+
+restapi:
+  listen: 0.0.0.0:8008
+
+etcd3:
+  hosts:
+    - etcd:2379
+
+bootstrap:
+  dcs:
+    ttl: 20
+    loop_wait: 5
+    retry_timeout: 5
+    maximum_lag_on_failover: 1048576
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        max_connections: 100
+        shared_buffers: 64MB
+        work_mem: 2MB
+        wal_level: replica
+        hot_standby: "on"
+        max_wal_senders: 5
+        max_replication_slots: 5
+        wal_log_hints: "on"
+        password_encryption: md5
+        synchronous_commit: "off"
+        log_statement: none
+  initdb:
+    - encoding: UTF8
+    - data-checksums
+  pg_hba:
+    - local all all trust
+    - host replication replicator 172.20.40.0/24 md5
+    - host all all 172.20.40.0/24 md5
+    - host all all 127.0.0.1/32 md5
+  post_init: /etc/patroni/post_init.sh
+
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/data/pgdata
+  bin_dir: /usr/lib/postgresql/16/bin
+  pgpass: /tmp/pgpass
+  authentication:
+    replication:
+      username: replicator
+      password: ReplSecretPass2026!
+    superuser:
+      username: postgres
+      password: SuperSecretPGPass2026!
+    rewind:
+      username: postgres
+      password: SuperSecretPGPass2026!
+  parameters:
+    unix_socket_directories: /var/run/postgresql
