@@ -1,0 +1,346 @@
+services:
+  # ============================================================
+  # 6. REDIS HA + SENTINEL (backend_net: .30.11 - .30.13)
+  # ============================================================
+  redis-master:
+    image: redis:7.4-alpine
+    container_name: redis-master
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/redis.conf /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    volumes:
+      - ./config/redis/redis-master.conf:/etc/redis/redis.conf:ro
+      - redis_master_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.11
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  redis-replica:
+    image: redis:7.4-alpine
+    container_name: redis-replica
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/redis.conf /tmp/redis.conf && exec redis-server /tmp/redis.conf"]
+    volumes:
+      - ./config/redis/redis-replica.conf:/etc/redis/redis.conf:ro
+      - redis_replica_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.12
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 256M
+
+  redis-sentinel:
+    image: redis:7.4-alpine
+    container_name: redis-sentinel
+    restart: unless-stopped
+    command: ["sh", "-c", "cp /etc/redis/sentinel.conf /tmp/sentinel.conf && exec redis-sentinel /tmp/sentinel.conf"]
+    volumes:
+      - ./config/redis/sentinel.conf:/etc/redis/sentinel.conf:ro
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.13
+    depends_on:
+      redis-master:
+        condition: service_healthy
+      redis-replica:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p 26379 ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # ============================================================
+  # 4. MESSAGE QUEUE (RABBITMQ - backend_net: .30.20)
+  # ============================================================
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS}
+    volumes:
+      - ./config/rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.20
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.35"
+          memory: 384M
+
+  # ============================================================
+  # 7B. MINIO 4-NODE CLUSTER (EC:2) + MINIO LB (backend_net)
+  # ============================================================
+  minio-1:
+    build:
+      context: ./config/minio
+      dockerfile: Dockerfile.minio
+    image: smartcity/minio:local
+    container_name: minio-1
+    hostname: minio-1
+    restart: unless-stopped
+    command: server http://minio-{1...4}:9000/data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio1_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.31
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 192M
+
+  minio-2:
+    build:
+      context: ./config/minio
+      dockerfile: Dockerfile.minio
+    image: smartcity/minio:local
+    container_name: minio-2
+    hostname: minio-2
+    restart: unless-stopped
+    command: server http://minio-{1...4}:9000/data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio2_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.32
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 192M
+
+  minio-3:
+    build:
+      context: ./config/minio
+      dockerfile: Dockerfile.minio
+    image: smartcity/minio:local
+    container_name: minio-3
+    hostname: minio-3
+    restart: unless-stopped
+    command: server http://minio-{1...4}:9000/data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio3_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.33
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 192M
+
+  minio-4:
+    build:
+      context: ./config/minio
+      dockerfile: Dockerfile.minio
+    image: smartcity/minio:local
+    container_name: minio-4
+    hostname: minio-4
+    restart: unless-stopped
+    command: server http://minio-{1...4}:9000/data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio4_data:/data
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.34
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.20"
+          memory: 192M
+
+  minio-lb:
+    image: nginx:1.27-alpine
+    container_name: minio-lb
+    restart: unless-stopped
+    volumes:
+      - ./config/minio/minio-lb.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      backend_net:
+        ipv4_address: 172.20.30.30
+    depends_on:
+      minio-1:
+        condition: service_healthy
+      minio-2:
+        condition: service_healthy
+      minio-3:
+        condition: service_healthy
+      minio-4:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # One-shot init: buat bucket static-assets & bukti-bayar, set public download, upload file awal
+  minio-init:
+    build:
+      context: ./config/minio
+      dockerfile: Dockerfile.minio
+    image: smartcity/minio:local
+    container_name: minio-init
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        mc alias set sc http://minio-lb:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing sc/static-assets
+        mc mb --ignore-existing sc/bukti-bayar
+        mc anonymous set download sc/static-assets
+        mc anonymous set download sc/bukti-bayar
+        mc mirror --overwrite /seed-frontend sc/static-assets
+        echo "Bukti Pembayaran Smart City — Sample Verifikasi Tahap 2" > /tmp/sample-bukti.txt
+        mc cp /tmp/sample-bukti.txt sc/bukti-bayar/sample-bukti.txt
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./frontend:/seed-frontend:ro
+    networks:
+      - backend_net
+    depends_on:
+      minio-lb:
+        condition: service_healthy
+
+  # ============================================================
+  # 7A. DUAL-EDGE CDN SIMULATION (Internal Only — No Public Port)
+  # ============================================================
+  cdn-origin:
+    image: nginx:1.27-alpine
+    container_name: cdn-origin
+    restart: unless-stopped
+    volumes:
+      - ./config/cdn/cdn-origin.conf:/etc/nginx/conf.d/default.conf:ro
+      - cdn_origin_cache:/var/cache/nginx/origin
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.41
+      backend_net:
+        ipv4_address: 172.20.30.41
+    depends_on:
+      minio-lb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/cdn-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  cdn-edge:
+    image: nginx:1.27-alpine
+    container_name: cdn-edge
+    restart: unless-stopped
+    volumes:
+      - ./config/cdn/cdn-edge.conf:/etc/nginx/conf.d/default.conf:ro
+      - cdn_edge_cache:/var/cache/nginx/edge
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.40
+    depends_on:
+      cdn-origin:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/cdn-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+volumes:
+  redis_master_data:
+  redis_replica_data:
+  rabbitmq_data:
+  minio1_data:
+  minio2_data:
+  minio3_data:
+  minio4_data:
+  cdn_origin_cache:
+  cdn_edge_cache:
