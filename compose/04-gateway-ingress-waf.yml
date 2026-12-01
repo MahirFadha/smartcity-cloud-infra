@@ -1,0 +1,246 @@
+services:
+  # ============================================================
+  # 3. API GATEWAY CLUSTER (KONG 1 & 2 - DB-less Declarative)
+  # ============================================================
+  kong-1:
+    image: kong:3.8
+    container_name: kong-1
+    hostname: kong-1
+    restart: unless-stopped
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_STATUS_LISTEN: "0.0.0.0:8100"
+      KONG_ADMIN_LISTEN: "off"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_NGINX_WORKER_PROCESSES: "2"
+      KONG_MEM_CACHE_SIZE: "64m"
+      KONG_TRUSTED_IPS: "172.20.0.0/16"
+      KONG_REAL_IP_HEADER: "X-Forwarded-For"
+      KONG_REAL_IP_RECURSIVE: "on"
+      KONG_DNS_ORDER: "LAST,A,CNAME"
+      KONG_DNS_STALE_TTL: "4"
+    volumes:
+      - ./config/kong/kong.yml:/etc/kong/kong.yml:ro
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.31
+      backend_net:
+        ipv4_address: 172.20.30.51
+    depends_on:
+      auth-svc:
+        condition: service_healthy
+      kep-svc:
+        condition: service_healthy
+      pajak-svc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 320M
+
+  kong-2:
+    image: kong:3.8
+    container_name: kong-2
+    hostname: kong-2
+    restart: unless-stopped
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_STATUS_LISTEN: "0.0.0.0:8100"
+      KONG_ADMIN_LISTEN: "off"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_NGINX_WORKER_PROCESSES: "2"
+      KONG_MEM_CACHE_SIZE: "64m"
+      KONG_TRUSTED_IPS: "172.20.0.0/16"
+      KONG_REAL_IP_HEADER: "X-Forwarded-For"
+      KONG_REAL_IP_RECURSIVE: "on"
+      KONG_DNS_ORDER: "LAST,A,CNAME"
+      KONG_DNS_STALE_TTL: "4"
+    volumes:
+      - ./config/kong/kong.yml:/etc/kong/kong.yml:ro
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.32
+      backend_net:
+        ipv4_address: 172.20.30.52
+    depends_on:
+      auth-svc:
+        condition: service_healthy
+      kep-svc:
+        condition: service_healthy
+      pajak-svc:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 320M
+
+  # ============================================================
+  # 2. INGRESS LOAD BALANCER (HAPROXY 1/2 + KEEPALIVED VRRP VIP)
+  # ============================================================
+  haproxy-1:
+    image: haproxy:3.0-alpine
+    container_name: haproxy-1
+    hostname: haproxy-1
+    restart: unless-stopped
+    environment:
+      HOSTNAME: haproxy-1
+    volumes:
+      - ./config/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.21
+    depends_on:
+      kong-1:
+        condition: service_healthy
+      kong-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8404/haproxy-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  haproxy-2:
+    image: haproxy:3.0-alpine
+    container_name: haproxy-2
+    hostname: haproxy-2
+    restart: unless-stopped
+    environment:
+      HOSTNAME: haproxy-2
+    volumes:
+      - ./config/haproxy/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.22
+    depends_on:
+      kong-1:
+        condition: service_healthy
+      kong-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8404/haproxy-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.15"
+          memory: 128M
+
+  keepalived-vip:
+    build:
+      context: ./config/keepalived
+      dockerfile: Dockerfile.keepalived
+    image: smartcity/keepalived-vip:1
+    container_name: keepalived-vip
+    hostname: keepalived-vip
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+      - NET_BROADCAST
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.20
+    depends_on:
+      haproxy-1:
+        condition: service_healthy
+      haproxy-2:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/vip-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # ============================================================
+  # 1B. HONEYPOT (Terisolasi penuh di honeypot_net: 172.20.10.10)
+  # ============================================================
+  honeypot:
+    build:
+      context: ./config/honeypot
+      dockerfile: Dockerfile.honeypot
+    image: smartcity/honeypot:1
+    container_name: honeypot
+    hostname: honeypot
+    restart: unless-stopped
+    networks:
+      honeypot_net:
+        ipv4_address: 172.20.10.10
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/honeypot-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.10"
+          memory: 64M
+
+  # ============================================================
+  # 1A. WAF SINGLE ENTRY POINT (Port 80 & 443 — Satu-satunya Port Publik)
+  # ============================================================
+  waf:
+    build:
+      context: ./config/waf
+      dockerfile: Dockerfile.waf
+    image: smartcity/waf:1
+    container_name: waf
+    hostname: waf
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      frontend_net:
+        ipv4_address: 172.20.20.10
+      honeypot_net:
+        ipv4_address: 172.20.10.2
+    depends_on:
+      keepalived-vip:
+        condition: service_healthy
+      cdn-edge:
+        condition: service_healthy
+      honeypot:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/waf-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 192M

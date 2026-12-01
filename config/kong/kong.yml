@@ -1,0 +1,106 @@
+_format_version: "3.0"
+_transform: true
+
+upstreams:
+  - name: auth-upstream
+    algorithm: round-robin
+    healthchecks:
+      passive:
+        healthy:
+          successes: 2
+          http_statuses: [200, 201, 202, 204, 400, 401, 404, 409]
+        unhealthy:
+          http_failures: 3
+          tcp_failures: 3
+          timeouts: 3
+          http_statuses: [500, 502, 503, 504]
+    targets:
+      - target: auth-svc:3001
+        weight: 100
+
+  - name: kep-upstream
+    algorithm: round-robin
+    healthchecks:
+      passive:
+        healthy:
+          successes: 2
+          http_statuses: [200, 201, 202, 204, 400, 401, 404, 409]
+        unhealthy:
+          http_failures: 3
+          tcp_failures: 3
+          timeouts: 3
+          http_statuses: [500, 502, 503, 504]
+    targets:
+      - target: kep-svc:3002
+        weight: 100
+
+  - name: pajak-upstream
+    algorithm: round-robin
+    healthchecks:
+      passive:
+        healthy:
+          successes: 2
+          http_statuses: [200, 201, 202, 204, 400, 401, 404, 409]
+        unhealthy:
+          http_failures: 3
+          tcp_failures: 3
+          timeouts: 3
+          http_statuses: [500, 502, 503, 504]
+    targets:
+      - target: pajak-svc:3003
+        weight: 100
+
+services:
+  - name: auth-service
+    host: auth-upstream
+    protocol: http
+    connect_timeout: 5000
+    read_timeout: 15000
+    write_timeout: 15000
+    routes:
+      - name: auth-route
+        paths:
+          - /api/auth
+        strip_path: false
+
+  - name: kep-service
+    host: kep-upstream
+    protocol: http
+    connect_timeout: 5000
+    read_timeout: 15000
+    write_timeout: 15000
+    routes:
+      - name: kep-route
+        paths:
+          - /api/kependudukan
+        strip_path: false
+
+  - name: pajak-service
+    host: pajak-upstream
+    protocol: http
+    connect_timeout: 5000
+    read_timeout: 15000
+    write_timeout: 15000
+    routes:
+      - name: pajak-route
+        paths:
+          - /api/pajak
+        strip_path: false
+
+plugins:
+  - name: rate-limiting
+    config:
+      second: 25
+      minute: 300
+      policy: local
+      limit_by: ip
+      fault_tolerant: true
+      hide_client_headers: false
+
+  - name: prometheus
+    config:
+      per_consumer: false
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true
