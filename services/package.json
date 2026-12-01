@@ -1,0 +1,13 @@
+{
+  "name": "smartcity-microservices",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "amqplib": "^0.10.5",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "minio": "^8.0.2",
+    "pg": "^8.13.1",
+    "prom-client": "^15.1.3"
+  }
+}

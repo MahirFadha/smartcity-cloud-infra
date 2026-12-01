@@ -1,0 +1,145 @@
+services:
+  # ============================================================
+  # 5. MICROSERVICES ZONE (Strict Limit: 0.25 CPU | 256M RAM)
+  # Tanpa container_name / static IP agar bisa --scale bebas
+  # ============================================================
+  auth-svc:
+    build:
+      context: ./services
+      dockerfile: Dockerfile
+    image: smartcity/microservices:1
+    restart: unless-stopped
+    command: ["node", "auth/index.js"]
+    environment:
+      PORT: "3001"
+      NODE_OPTIONS: "--max-old-space-size=160"
+      MOCK_DELAY_MIN: "50"
+      MOCK_DELAY_MAX: "100"
+      ETCD_URL: "http://etcd:2379"
+      DB_NAME: ${DB_NAME}
+      SVC_AUTH_DB_USER: ${SVC_AUTH_DB_USER}
+      SVC_AUTH_DB_PASS: ${SVC_AUTH_DB_PASS}
+      REDIS_SENTINEL_HOST: "redis-sentinel"
+      REDIS_SENTINEL_PORT: "26379"
+      REDIS_MASTER_NAME: "mymaster"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - backend_net
+      - db_net
+    depends_on:
+      pgbouncer-s1:
+        condition: service_healthy
+      pgbouncer-s2:
+        condition: service_healthy
+      pgbouncer-s3:
+        condition: service_healthy
+      redis-sentinel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3001/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  kep-svc:
+    build:
+      context: ./services
+      dockerfile: Dockerfile
+    image: smartcity/microservices:1
+    restart: unless-stopped
+    command: ["node", "kependudukan/index.js"]
+    environment:
+      PORT: "3002"
+      NODE_OPTIONS: "--max-old-space-size=160"
+      MOCK_DELAY_MIN: "50"
+      MOCK_DELAY_MAX: "100"
+      ETCD_URL: "http://etcd:2379"
+      DB_NAME: ${DB_NAME}
+      SVC_KEP_DB_USER: ${SVC_KEP_DB_USER}
+      SVC_KEP_DB_PASS: ${SVC_KEP_DB_PASS}
+      REDIS_SENTINEL_HOST: "redis-sentinel"
+      REDIS_SENTINEL_PORT: "26379"
+      REDIS_MASTER_NAME: "mymaster"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - backend_net
+      - db_net
+    depends_on:
+      pgbouncer-s1:
+        condition: service_healthy
+      pgbouncer-s2:
+        condition: service_healthy
+      pgbouncer-s3:
+        condition: service_healthy
+      redis-sentinel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3002/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
+
+  pajak-svc:
+    build:
+      context: ./services
+      dockerfile: Dockerfile
+    image: smartcity/microservices:1
+    restart: unless-stopped
+    command: ["node", "pajak/index.js"]
+    environment:
+      PORT: "3003"
+      NODE_OPTIONS: "--max-old-space-size=160"
+      MOCK_DELAY_MIN: "50"
+      MOCK_DELAY_MAX: "100"
+      ETCD_URL: "http://etcd:2379"
+      DB_NAME: ${DB_NAME}
+      SVC_PAJAK_DB_USER: ${SVC_PAJAK_DB_USER}
+      SVC_PAJAK_DB_PASS: ${SVC_PAJAK_DB_PASS}
+      REDIS_SENTINEL_HOST: "redis-sentinel"
+      REDIS_SENTINEL_PORT: "26379"
+      REDIS_MASTER_NAME: "mymaster"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      RABBITMQ_URL: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672"
+      MINIO_HOST: "minio-lb"
+      MINIO_PORT: "9000"
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    networks:
+      - backend_net
+      - db_net
+    depends_on:
+      pgbouncer-s1:
+        condition: service_healthy
+      pgbouncer-s2:
+        condition: service_healthy
+      pgbouncer-s3:
+        condition: service_healthy
+      redis-sentinel:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio-lb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3003/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 256M
