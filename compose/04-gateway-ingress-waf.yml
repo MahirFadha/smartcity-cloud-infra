@@ -15,7 +15,7 @@ services:
       KONG_ADMIN_LISTEN: "off"
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_PROXY_ERROR_LOG: /dev/stderr
-      KONG_NGINX_WORKER_PROCESSES: "2"
+      KONG_NGINX_WORKER_PROCESSES: "1"
       KONG_MEM_CACHE_SIZE: "64m"
       KONG_TRUSTED_IPS: "172.20.0.0/16"
       KONG_REAL_IP_HEADER: "X-Forwarded-For"
@@ -45,8 +45,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.30"
-          memory: 320M
+          cpus: "0.45"
+          memory: 384M
 
   kong-2:
     image: kong:3.8
@@ -61,7 +61,7 @@ services:
       KONG_ADMIN_LISTEN: "off"
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_PROXY_ERROR_LOG: /dev/stderr
-      KONG_NGINX_WORKER_PROCESSES: "2"
+      KONG_NGINX_WORKER_PROCESSES: "1"
       KONG_MEM_CACHE_SIZE: "64m"
       KONG_TRUSTED_IPS: "172.20.0.0/16"
       KONG_REAL_IP_HEADER: "X-Forwarded-For"
@@ -91,8 +91,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.30"
-          memory: 320M
+          cpus: "0.45"
+          memory: 384M
 
   # ============================================================
   # 2. INGRESS LOAD BALANCER (HAPROXY 1/2 + KEEPALIVED VRRP VIP)

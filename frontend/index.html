@@ -3,10 +3,211 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Portal Satu Pintu Smart City</title>
+  <title>Portal Satu Pintu Smart City — Demo Arsitektur Cloud</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    header { max-width: 1200px; margin: 0 auto 20px; padding: 18px 22px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    header h1 { margin: 0; font-size: 1.35rem; color: var(--accent); }
+    header p { margin: 4px 0 0; font-size: 0.88rem; color: var(--muted); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; background: #0f172a; border: 1px solid var(--border); color: var(--accent); }
+    .grid { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+    .card h2 { margin: 0; font-size: 1.05rem; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, select { background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 8px 10px; border-radius: 8px; flex: 1; min-width: 140px; }
+    button { background: var(--accent); color: #0f172a; font-weight: 600; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+    button:hover { opacity: 0.9; }
+    button.sec { background: #334155; color: var(--text); }
+    button.danger { background: var(--err); color: #fff; }
+    pre { margin: 0; background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 0.8rem; overflow-x: auto; max-height: 230px; color: #e2e8f0; }
+    .meta { font-size: 0.8rem; color: var(--muted); display: flex; gap: 12px; flex-wrap: wrap; }
+    .meta span strong { color: var(--ok); }
+    a.link { color: var(--accent); font-size: 0.85rem; }
+  </style>
 </head>
 <body>
-  <h1>Portal Satu Pintu Smart City — Static Asset via Dual-Edge CDN & MinIO EC:2</h1>
-  <p>Placeholder Tahap 2 (akan diganti UI Demo 4-Panel interaktif pada Tahap 5).</p>
+  <header>
+    <div>
+      <h1>Portal Satu Pintu Smart City</h1>
+      <p>Single Entry Point (WAF :80/:443) &bull; Dual-Edge CDN + MinIO EC:2 &bull; 3 Uniform Physical Shards (12 Logical Shards via etcd)</p>
+    </div>
+    <div class="badges">
+      <span class="badge">Grafana: localhost:3000</span>
+      <span class="badge">Prometheus: localhost:9090</span>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- PANEL 1: AUTH -->
+    <section class="card">
+      <h2>1. Autentikasi Warga (auth-svc &rarr; Shard DB &amp; Redis Sentinel)</h2>
+      <div class="row">
+        <input id="authNik" value="3578010000000001" placeholder="NIK" />
+        <input id="authPass" type="password" value="demo123" placeholder="Password" />
+        <button onclick="doLogin()">Login</button>
+        <button class="sec" onclick="doVerify()">Verify Token</button>
+      </div>
+      <div class="meta" id="authMeta">Token belum aktif.</div>
+      <pre id="authOut">Siap menguji /api/auth/login ...</pre>
+    </section>
+
+    <!-- PANEL 2: KEPENDUDUKAN -->
+    <section class="card">
+      <h2>2. Kependudukan Lintas 3 Shard (kep-svc &rarr; Logical Shard + Cache)</h2>
+      <div class="row">
+        <select id="kepPreset" onchange="document.getElementById('kepNik').value=this.value">
+          <option value="3578010000000001">Shard 1 (NIK ...0001 | LS 1)</option>
+          <option value="3578010000000004">Shard 2 (NIK ...0004 | LS 4)</option>
+          <option value="3578010000000008">Shard 3 (NIK ...0008 | LS 8)</option>
+        </select>
+        <input id="kepNik" value="3578010000000001" />
+        <button onclick="getKep()">Cek NIK (GET)</button>
+      </div>
+      <div class="row">
+        <input id="kepAlamat" placeholder="Ubah alamat untuk uji PUT + Cache Invalidation" />
+        <button class="sec" onclick="putKep()">Update (PUT)</button>
+      </div>
+      <div class="meta" id="kepMeta">Klik "Cek NIK" 2x untuk melihat MISS &rarr; HIT.</div>
+      <pre id="kepOut">Siap menguji /api/kependudukan/:nik ...</pre>
+    </section>
+
+    <!-- PANEL 3: PAJAK ASYNC + MINIO + CDN -->
+    <section class="card">
+      <h2>3. Pembayaran Pajak Asinkron (RabbitMQ 202 &rarr; MinIO &rarr; CDN)</h2>
+      <div class="row">
+        <input id="pajakNik" value="3578010000000002" placeholder="NIK" />
+        <button class="sec" onclick="getTagihan()">Cek Tagihan</button>
+      </div>
+      <div class="row">
+        <input id="kodeBilling" value="PJK2026-000002" placeholder="Kode Billing" />
+        <button onclick="bayarPajak()">Bayar (Async 202)</button>
+        <button class="sec" onclick="cekStatusBayar()">Cek Status</button>
+        <button class="sec" onclick="unduhBukti()">Lihat Bukti (CDN)</button>
+      </div>
+      <div class="meta" id="pajakMeta">Bukti bayar disimpan ke MinIO 4-Node lalu ditarik via WAF &rarr; CDN Edge.</div>
+      <pre id="pajakOut">Siap menguji /api/pajak/* ...</pre>
+    </section>
+
+    <!-- PANEL 4: WAF -> HONEYPOT -->
+    <section class="card">
+      <h2>4. Uji Keamanan WAF &rarr; Pengalihan ke Honeypot Terisolasi</h2>
+      <div class="row">
+        <button class="danger" onclick="simAttack('sqli')">Simulasi SQL Injection</button>
+        <button class="danger" onclick="simAttack('xss')">Simulasi XSS</button>
+        <button class="danger" onclick="simAttack('lfi')">Simulasi LFI / .env Probe</button>
+      </div>
+      <div class="meta" id="wafMeta">Serangan ditahan di WAF dan dialihkan ke honeypot_net (172.20.10.10).</div>
+      <pre id="wafOut">Klik salah satu tombol serangan untuk melihat aksi WAF ...</pre>
+    </section>
+  </main>
+
+  <script>
+    let currentToken = '';
+
+    async function callApi(url, opts = {}) {
+      const t0 = performance.now();
+      const res = await fetch(url, opts);
+      const ms = Math.round(performance.now() - t0);
+      const text = await res.text();
+      let parsed = text;
+      try { parsed = JSON.parse(text); } catch (_) {}
+      return {
+        status: res.status,
+        ms,
+        wafRoute: res.headers.get('X-WAF-Route') || res.headers.get('X-WAF-Action') || '-',
+        ingress: res.headers.get('X-Ingress-Node') || '-',
+        cdnEdge: res.headers.get('X-CDN-Edge-Cache') || '-',
+        body: parsed
+      };
+    }
+
+    async function doLogin() {
+      const nik = document.getElementById('authNik').value.trim();
+      const password = document.getElementById('authPass').value;
+      const r = await callApi('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nik, password })
+      });
+      if (r.body && r.body.token) currentToken = r.body.token;
+      document.getElementById('authMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Ingress: <strong>${r.ingress}</strong></span><span>Route: <strong>${r.wafRoute}</strong></span>`;
+      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function doVerify() {
+      const r = await callApi('/api/auth/verify', {
+        headers: { Authorization: `Bearer ${currentToken}` }
+      });
+      document.getElementById('authMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Ingress: <strong>${r.ingress}</strong></span>`;
+      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function getKep() {
+      const nik = document.getElementById('kepNik').value.trim();
+      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`);
+      document.getElementById('kepMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Ingress: <strong>${r.ingress}</strong></span><span>Cache: <strong>${r.body?.cache || '-'}</strong></span>`;
+      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function putKep() {
+      const nik = document.getElementById('kepNik').value.trim();
+      const alamat = document.getElementById('kepAlamat').value.trim() || `Jl. Demo Smart City ${new Date().toLocaleTimeString()}`;
+      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alamat })
+      });
+      document.getElementById('kepMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Cache Invalidated: <strong>${r.body?.cacheInvalidated}</strong></span>`;
+      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function getTagihan() {
+      const nik = document.getElementById('pajakNik').value.trim();
+      const r = await callApi(`/api/pajak/tagihan/${encodeURIComponent(nik)}`);
+      if (r.body?.data?.length) document.getElementById('kodeBilling').value = r.body.data[0].kode_billing;
+      document.getElementById('pajakMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Shard: <strong>${r.body?.physicalShard || '-'}</strong></span>`;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function bayarPajak() {
+      const nik = document.getElementById('pajakNik').value.trim();
+      const kode_billing = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi('/api/pajak/bayar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nik, kode_billing })
+      });
+      document.getElementById('pajakMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Ingress: <strong>${r.ingress}</strong></span>`;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function cekStatusBayar() {
+      const kode = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi(`/api/pajak/status/${encodeURIComponent(kode)}`);
+      document.getElementById('pajakMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span>`;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function unduhBukti() {
+      const kode = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi(`/bukti/${encodeURIComponent(kode)}.txt`);
+      document.getElementById('pajakMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>${r.ms} ms</span><span>Route: <strong>${r.wafRoute}</strong></span><span>CDN Edge: <strong>${r.cdnEdge}</strong></span>`;
+      document.getElementById('pajakOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
+    }
+
+    async function simAttack(type) {
+      const map = {
+        sqli: "/api/kependudukan/357801'%20OR%201=1--",
+        xss: "/api/kependudukan/357801?q=<script>alert(1)</script>",
+        lfi: "/.env"
+      };
+      const r = await callApi(map[type]);
+      document.getElementById('wafMeta').innerHTML = `<span>HTTP <strong>${r.status}</strong></span><span>WAF Action: <strong>${r.wafRoute}</strong></span><span>${r.ms} ms</span>`;
+      document.getElementById('wafOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
+    }
+  </script>
 </body>
 </html>

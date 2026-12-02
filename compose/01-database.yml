@@ -173,7 +173,7 @@ services:
       resources:
         limits:
           cpus: "0.15"
-          memory: 128M
+          memory: 192M
 
   pgbouncer-s1:
     build:
@@ -320,7 +320,7 @@ services:
       resources:
         limits:
           cpus: "0.15"
-          memory: 128M
+          memory: 192M
 
   pgbouncer-s2:
     build:
@@ -467,7 +467,7 @@ services:
       resources:
         limits:
           cpus: "0.15"
-          memory: 128M
+          memory: 192M
 
   pgbouncer-s3:
     build:

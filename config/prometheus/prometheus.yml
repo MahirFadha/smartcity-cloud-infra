@@ -1,0 +1,45 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+
+  - job_name: 'kong'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['172.20.20.31:8100', '172.20.20.32:8100']
+
+  - job_name: 'haproxy'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['172.20.20.21:8404', '172.20.20.22:8404']
+
+  - job_name: 'honeypot'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['172.20.10.10:8080']
+
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['172.20.50.30:8080']
+
+  - job_name: 'auth-svc'
+    dns_sd_configs:
+      - names: ['auth-svc']
+        type: 'A'
+        port: 3001
+
+  - job_name: 'kep-svc'
+    dns_sd_configs:
+      - names: ['kep-svc']
+        type: 'A'
+        port: 3002
+
+  - job_name: 'pajak-svc'
+    dns_sd_configs:
+      - names: ['pajak-svc']
+        type: 'A'
+        port: 3003
