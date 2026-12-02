@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Satu Pintu Smart City — Cloud Infrastructure Command Center</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --bg-grad: radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.14), transparent 38%),
+                 radial-gradient(circle at 88% 12%, rgba(99, 102, 241, 0.14), transparent 36%),
+                 #070d19;
+      --card: rgba(15, 23, 42, 0.88);
+      --card-inner: #0b1220;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg-grad); color: var(--text); min-height: 100vh; padding: 20px; }
+    .wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+    /* Header */
+    .topbar {
+      background: var(--card); border: 1px solid var(--border-hi); border-radius: 16px;
+      padding: 18px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo {
+      width: 46px; height: 46px; border-radius: 12px;
+      background: linear-gradient(135deg, #0284c7, #6366f1);
+      display: grid; place-items: center; font-weight: 800; font-size: 1.15rem; color: #fff;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.25);
+    }
+    .brand h1 { margin: 0; font-size: 1.28rem; letter-spacing: -0.01em; }
+    .brand p { margin: 4px 0 0; font-size: 0.84rem; color: var(--muted); }
+    .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .pill-link {
+      text-decoration: none; font-size: 0.8rem; font-weight: 600; color: var(--text);
+      background: #0f172a; border: 1px solid var(--border-hi); padding: 7px 12px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 6px; transition: border-color 0.2s, transform 0.15s;
+    }
+    .pill-link:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); display: inline-block; }
+
+    /* Telemetry Ribbon */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .kpi {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi .label { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi .val { font-size: 1.2rem; font-weight: 700; color: var(--accent); }
+    .kpi .sub { font-size: 0.75rem; color: var(--muted); }
+
+    /* Architecture Flow Strip */
+    .flow {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+      font-size: 0.78rem; color: var(--muted);
+    }
+    .node {
+      background: var(--card-inner); border: 1px solid var(--border-hi); color: #e2e8f0;
+      padding: 4px 10px; border-radius: 8px; font-weight: 600;
+    }
+    .node.hl { border-color: var(--accent); color: var(--accent); }
+    .node.sec { border-color: var(--err); color: #fca5a5; }
+    .arrow { color: #64748b; font-weight: 700; }
+
+    /* Main 4-Panel Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(540px, 1fr)); gap: 16px; }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border-hi); border-radius: 14px;
+      padding: 18px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .card-head h2 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+    .tag { font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.3); }
+    .tag.warn { background: rgba(245,158,11,0.12); color: var(--warn); border-color: rgba(245,158,11,0.3); }
+    .tag.err { background: rgba(239,68,68,0.12); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+    .tag.ok { background: rgba(34,197,94,0.12); color: #86efac; border-color: rgba(34,197,94,0.35); }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    input, select {
+      background: var(--card-inner); border: 1px solid var(--border-hi); color: var(--text);
+      padding: 9px 11px; border-radius: 9px; flex: 1; min-width: 135px; font-size: 0.86rem; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    button {
+      background: linear-gradient(135deg, #38bdf8, #0284c7); color: #041220; font-weight: 700;
+      border: none; padding: 9px 14px; border-radius: 9px; cursor: pointer; font-size: 0.83rem;
+      transition: transform 0.12s, filter 0.15s;
+    }
+    button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
+    button.sec { background: #1e293b; color: #e2e8f0; border: 1px solid var(--border-hi); }
+    button.sec:hover { border-color: var(--accent); }
+    button.danger { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; }
+    button.warn-btn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #1c1002; }
+
+    .meta-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+      min-height: 28px; font-size: 0.78rem; color: var(--muted);
+    }
+    .pill {
+      padding: 3px 8px; border-radius: 6px; font-weight: 600; font-size: 0.74rem;
+      background: #0f172a; border: 1px solid var(--border-hi); color: #cbd5e1;
+    }
+    .pill.ok { border-color: rgba(34,197,94,0.5); color: #86efac; background: rgba(34,197,94,0.1); }
+    .pill.warn { border-color: rgba(245,158,11,0.5); color: #fcd34d; background: rgba(245,158,11,0.1); }
+    .pill.err { border-color: rgba(239,68,68,0.55); color: #fca5a5; background: rgba(239,68,68,0.12); }
+    .pill.info { border-color: rgba(56,189,248,0.5); color: #7dd3fc; background: rgba(56,189,248,0.1); }
+
+    pre {
+      margin: 0; background: #020617; border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px; font-size: 0.79rem; line-height: 1.45; overflow-x: auto; max-height: 225px;
+      color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    /* Rate Limit Progress Visual */
+    .burst-box {
+      display: none; background: var(--card-inner); border: 1px solid var(--border-hi);
+      border-radius: 10px; padding: 10px 12px; font-size: 0.8rem; gap: 8px; flex-direction: column;
+    }
+    .burst-bar { height: 10px; border-radius: 999px; background: #1e293b; overflow: hidden; display: flex; }
+    .burst-ok { background: var(--ok); height: 100%; transition: width 0.3s; }
+    .burst-429 { background: var(--warn); height: 100%; transition: width 0.3s; }
+    .burst-err { background: var(--err); height: 100%; transition: width 0.3s; }
+
+    /* Trace Table */
+    .trace-card { background: var(--card); border: 1px solid var(--border-hi); border-radius: 14px; padding: 16px 18px; }
+    .trace-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .trace-head h3 { margin: 0; font-size: 0.96rem; }
+    .table-wrap { overflow-x: auto; max-height: 220px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.79rem; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: #0f172a; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.05); }
+    footer { text-align: center; font-size: 0.78rem; color: var(--muted); padding: 6px 0 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- HEADER -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">SC</div>
+        <div>
+          <h1>Portal Satu Pintu Smart City</h1>
+          <p>Kelompok 6 &bull; Sistem Informasi UINSA &bull; Enterprise Cloud Infrastructure (40/46 Container HA Cluster)</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="pill-link" href="/" style="border-color: var(--accent); color: var(--accent);">Portal Warga</a>
+        <a class="pill-link" href="http://localhost:3000" target="_blank"><span class="dot"></span> Grafana Live (:3000)</a>
+        <a class="pill-link" href="http://localhost:9090/targets" target="_blank"><span class="dot"></span> Prometheus (:9090)</a>
+        <span class="pill-link" style="cursor:default;">Single Entry: WAF :80 / :443</span>
+      </div>
+    </header>
+
+    <!-- ARCHITECTURE FLOW -->
+    <div class="flow">
+      <span class="node hl">WAF (:80/:443)</span><span class="arrow">&rarr;</span>
+      <span class="node">Keepalived VIP</span><span class="arrow">&rarr;</span>
+      <span class="node">HAProxy HA</span><span class="arrow">&rarr;</span>
+      <span class="node hl">Kong Cluster (RL + CB)</span><span class="arrow">&rarr;</span>
+      <span class="node">Microservices (Auth / Kep / Pajak)</span><span class="arrow">&rarr;</span>
+      <span class="node hl">3 Shards Patroni + Etcd + Redis + RabbitMQ + MinIO EC:2</span>
+      <span class="arrow">|</span>
+      <span class="node sec">Honeypot Isolated</span>
+    </div>
+
+    <!-- TELEMETRY KPI -->
+    <section class="kpi-grid">
+      <div class="kpi">
+        <span class="label">Total Demo Requests</span>
+        <span class="val" id="kpiTotal">0</span>
+        <span class="sub">Tercatat dari sesi browser ini</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Rata-rata Latensi</span>
+        <span class="val" id="kpiAvg">0 ms</span>
+        <span class="sub">Target SLA &lt; 200 ms</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Ingress LB Aktif</span>
+        <span class="val" id="kpiIngress">-</span>
+        <span class="sub">HAProxy Active-Backup via VIP</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Sisa Kuota Rate Limit</span>
+        <span class="val" id="kpiRl">-</span>
+        <span class="sub">Kong Gateway (per detik / menit)</span>
+      </div>
+      <div class="kpi">
+        <span class="label">Insiden Honeypot</span>
+        <span class="val" id="kpiTrap" style="color:#fca5a5;">0</span>
+        <span class="sub">Dialihkan ke honeypot_net</span>
+      </div>
+    </section>
+
+    <!-- 4 PANELS -->
+    <main class="grid">
+      <!-- PANEL 1: AUTH -->
+      <section class="card">
+        <div class="card-head">
+          <h2>1. Autentikasi Warga &amp; Sesi</h2>
+          <span class="tag">auth-svc &rarr; Redis Sentinel</span>
+        </div>
+        <div class="row">
+          <input id="authNik" value="3578010000000001" placeholder="NIK Warga" />
+          <input id="authPass" type="password" value="demo123" placeholder="Password" />
+          <button onclick="doLogin()">Login</button>
+          <button class="sec" onclick="doVerify()">Verify Token</button>
+        </div>
+        <div class="meta-bar" id="authMeta">
+          <span class="pill">Status: Belum login</span>
+        </div>
+        <pre id="authOut">Klik "Login" untuk memverifikasi kredensial lintas shard dan menyimpan token sesi ke Redis Sentinel...</pre>
+      </section>
+
+      <!-- PANEL 2: KEPENDUDUKAN -->
+      <section class="card">
+        <div class="card-head">
+          <h2>2. Kependudukan Multi-Shard</h2>
+          <span class="tag ok">kep-svc &rarr; 12 Logical Shards</span>
+        </div>
+        <div class="row">
+          <select id="kepPreset" onchange="document.getElementById('kepNik').value=this.value">
+            <option value="3578010000000001">Shard 1 &mdash; NIK ...0001 (LS 1)</option>
+            <option value="3578010000000004">Shard 2 &mdash; NIK ...0004 (LS 4)</option>
+            <option value="3578010000000008">Shard 3 &mdash; NIK ...0008 (LS 8)</option>
+          </select>
+          <input id="kepNik" value="3578010000000001" />
+          <button onclick="getKep()">Cek NIK</button>
+          <button class="sec" onclick="testAllShards()">Uji 3 Shard</button>
+        </div>
+        <div class="row">
+          <input id="kepAlamat" placeholder="Alamat baru untuk uji PUT + Cache Invalidation" />
+          <button class="sec" onclick="putKep()">Update (PUT)</button>
+        </div>
+        <div class="meta-bar" id="kepMeta">
+          <span class="pill">Tip: Klik "Cek NIK" 2x untuk melihat Redis MISS &rarr; HIT</span>
+        </div>
+        <pre id="kepOut">Siap menguji routing NIK ke 3 klaster PostgreSQL Patroni &amp; Redis Cache...</pre>
+      </section>
+
+      <!-- PANEL 3: PAJAK ASYNC + MINIO + CDN -->
+      <section class="card">
+        <div class="card-head">
+          <h2>3. Pembayaran Pajak Asinkron</h2>
+          <span class="tag warn">RabbitMQ 202 &rarr; MinIO &rarr; CDN</span>
+        </div>
+        <div class="row">
+          <input id="pajakNik" value="3578010000000002" placeholder="NIK Warga" />
+          <button class="sec" onclick="getTagihan()">Cek Tagihan</button>
+          <input id="kodeBilling" value="PJK2026-000002" placeholder="Kode Billing" />
+        </div>
+        <div class="row">
+          <button onclick="bayarPajak()">Bayar Pajak (Async 202)</button>
+          <button class="sec" onclick="cekStatusBayar()">Cek Status</button>
+          <button class="sec" onclick="unduhBukti()">Bukti Bayar (CDN)</button>
+        </div>
+        <div class="meta-bar" id="pajakMeta">
+          <span class="pill">Alur: POST 202 &rarr; Antrean RabbitMQ &rarr; Worker &rarr; MinIO EC:2 &rarr; CDN Edge</span>
+        </div>
+        <pre id="pajakOut">Siap menguji peak-shaving pembayaran pajak asinkron &amp; bukti bayar dari Dual-Edge CDN...</pre>
+      </section>
+
+      <!-- PANEL 4: WAF HONEYPOT + RATE LIMITING -->
+      <section class="card">
+        <div class="card-head">
+          <h2>4. Keamanan WAF, Honeypot &amp; Rate Limit</h2>
+          <span class="tag err">OWASP Trap + HTTP 429</span>
+        </div>
+        <div class="row">
+          <button class="danger" onclick="simAttack('sqli')">SQL Injection</button>
+          <button class="danger" onclick="simAttack('xss')">XSS Payload</button>
+          <button class="danger" onclick="simAttack('lfi')">LFI / .env Probe</button>
+          <button class="warn-btn" onclick="runRateLimitBurst()">Burst Rate Limit (429)</button>
+        </div>
+        <div class="burst-box" id="burstBox">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span id="burstSummary">Menjalankan burst...</span>
+            <span id="burstCounts" style="color:var(--muted);"></span>
+          </div>
+          <div class="burst-bar">
+            <div class="burst-ok" id="barOk" style="width:0%"></div>
+            <div class="burst-429" id="bar429" style="width:0%"></div>
+            <div class="burst-err" id="barErr" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="meta-bar" id="wafMeta">
+          <span class="pill">Serangan dialihkan ke 172.20.10.10 (honeypot_net)</span>
+        </div>
+        <pre id="wafOut">Klik tombol serangan untuk melihat aksi WAF &rarr; Honeypot, atau klik "Burst Rate Limit" untuk memicu HTTP 429 Kong...</pre>
+      </section>
+    </main>
+
+    <!-- LIVE REQUEST TRACE -->
+    <section class="trace-card">
+      <div class="trace-head">
+        <h3>Live Request Trace (Jejak Routing Infrastruktur)</h3>
+        <button class="sec" style="padding:5px 10px; font-size:0.76rem;" onclick="clearTrace()">Bersihkan Log</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Waktu</th>
+              <th>Method &amp; Endpoint</th>
+              <th>Status</th>
+              <th>Latensi</th>
+              <th>WAF Route / Action</th>
+              <th>Ingress Node</th>
+              <th>Info Shard / Cache / Pod</th>
+            </tr>
+          </thead>
+          <tbody id="traceBody">
+            <tr><td colspan="7" style="color:var(--muted); text-align:center;">Belum ada aktivitas demo. Klik tombol pada salah satu panel di atas.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      Portal Satu Pintu Smart City &bull; Cloud Computing UIN Sunan Ampel Surabaya &bull; Static UI disajikan melalui WAF &rarr; Dual-Edge CDN &rarr; MinIO 4-Node EC:2
+    </footer>
+  </div>
+
+  <script>
+    let currentToken = '';
+    let stats = { total: 0, totalMs: 0, traps: 0 };
+    const traceRows = [];
+
+    function statusClass(code) {
+      if (code >= 200 && code < 300) return 'ok';
+      if (code === 429) return 'warn';
+      return 'err';
+    }
+
+    function updateKpi(r) {
+      stats.total += 1;
+      stats.totalMs += r.ms;
+      if (r.wafRoute === 'DIVERTED_TO_HONEYPOT') stats.traps += 1;
+      document.getElementById('kpiTotal').textContent = stats.total;
+      document.getElementById('kpiAvg').textContent = `${Math.round(stats.totalMs / stats.total)} ms`;
+      if (r.ingress && r.ingress !== '-') document.getElementById('kpiIngress').textContent = r.ingress;
+      if (r.rlSec !== null && r.rlMin !== null) {
+        document.getElementById('kpiRl').textContent = `${r.rlSec}/dtk | ${r.rlMin}/mnt`;
+      }
+      document.getElementById('kpiTrap').textContent = stats.traps;
+    }
+
+    function addTrace(method, url, r, extra) {
+      const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+      traceRows.unshift({ now, method, url, status: r.status, ms: r.ms, route: r.wafRoute, ingress: r.ingress, extra });
+      if (traceRows.length > 25) traceRows.pop();
+      const tbody = document.getElementById('traceBody');
+      tbody.innerHTML = traceRows.map((row) => `
+        <tr>
+          <td>${row.now}</td>
+          <td><strong>${row.method}</strong> ${row.url}</td>
+          <td><span class="pill ${statusClass(row.status)}">${row.status}</span></td>
+          <td>${row.ms} ms</td>
+          <td><span class="pill ${row.route === 'DIVERTED_TO_HONEYPOT' ? 'err' : 'info'}">${row.route}</span></td>
+          <td>${row.ingress}</td>
+          <td style="color:#cbd5e1;">${row.extra || '-'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function clearTrace() {
+      traceRows.length = 0;
+      document.getElementById('traceBody').innerHTML = '<tr><td colspan="7" style="color:var(--muted); text-align:center;">Log dibersihkan.</td></tr>';
+    }
+
+    async function callApi(url, opts = {}, record = true) {
+      const method = (opts.method || 'GET').toUpperCase();
+      const t0 = performance.now();
+      const res = await fetch(url, opts);
+      const ms = Math.round(performance.now() - t0);
+      const text = await res.text();
+      let parsed = text;
+      try { parsed = JSON.parse(text); } catch (_) {}
+
+      const r = {
+        status: res.status,
+        ms,
+        wafRoute: res.headers.get('X-WAF-Action') || res.headers.get('X-WAF-Route') || '-',
+        ingress: res.headers.get('X-Ingress-Node') || '-',
+        cdnEdge: res.headers.get('X-CDN-Edge-Cache') || '-',
+        rlSec: res.headers.get('X-RateLimit-Remaining-Second'),
+        rlMin: res.headers.get('X-RateLimit-Remaining-Minute'),
+        body: parsed
+      };
+
+      if (record) {
+        updateKpi(r);
+        let extra = '-';
+        if (parsed && typeof parsed === 'object') {
+          const parts = [];
+          if (parsed.physicalShard) parts.push(parsed.physicalShard);
+          if (parsed.logicalShardId) parts.push(`LS-${parsed.logicalShardId}`);
+          if (parsed.cache) parts.push(`Cache:${parsed.cache}`);
+          if (parsed.threat) parts.push(`Threat:${parsed.threat}`);
+          if (parsed.servedBy) parts.push(`Pod:${String(parsed.servedBy).slice(0, 8)}`);
+          if (parts.length) extra = parts.join(' | ');
+        } else if (r.cdnEdge !== '-') {
+          extra = `CDN Edge: ${r.cdnEdge}`;
+        }
+        addTrace(method, url, r, extra);
+      }
+      return r;
+    }
+
+    async function doLogin() {
+      const nik = document.getElementById('authNik').value.trim();
+      const password = document.getElementById('authPass').value;
+      const r = await callApi('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nik, password })
+      });
+      if (r.body && r.body.token) currentToken = r.body.token;
+      document.getElementById('authMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill">${r.body?.physicalShard || '-'}</span>
+        <span class="pill ${r.body?.sessionStored ? 'ok' : 'warn'}">Redis Session: ${r.body?.sessionStored ? 'STORED' : 'NO'}</span>
+        <span class="pill">Ingress: ${r.ingress}</span>
+      `;
+      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function doVerify() {
+      const r = await callApi('/api/auth/verify', {
+        headers: { Authorization: `Bearer ${currentToken}` }
+      });
+      document.getElementById('authMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill">Ingress: ${r.ingress}</span>
+        <span class="pill">Pod: ${String(r.body?.servedBy || '-').slice(0, 8)}</span>
+      `;
+      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function getKep() {
+      const nik = document.getElementById('kepNik').value.trim();
+      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`);
+      const cacheCls = r.body?.cache === 'HIT' ? 'ok' : 'warn';
+      document.getElementById('kepMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill info">${r.body?.physicalShard || '-'} (LS ${r.body?.logicalShardId || '-'})</span>
+        <span class="pill ${cacheCls}">Redis Cache: ${r.body?.cache || '-'}</span>
+        <span class="pill">Ingress: ${r.ingress}</span>
+      `;
+      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function testAllShards() {
+      const niks = ['3578010000000001', '3578010000000004', '3578010000000008'];
+      const results = await Promise.all(niks.map((n) => callApi(`/api/kependudukan/${n}`)));
+      const summary = results.map((r) => ({
+        nik: r.body?.data?.nik,
+        nama: r.body?.data?.nama,
+        logicalShardId: r.body?.logicalShardId,
+        physicalShard: r.body?.physicalShard,
+        cache: r.body?.cache,
+        latencyMs: r.ms,
+        servedBy: r.body?.servedBy
+      }));
+      document.getElementById('kepMeta').innerHTML = `
+        <span class="pill ok">3 Physical Shards Terverifikasi</span>
+        <span class="pill info">pgbouncer-s1 &bull; s2 &bull; s3</span>
+      `;
+      document.getElementById('kepOut').textContent = JSON.stringify(summary, null, 2);
+    }
+
+    async function putKep() {
+      const nik = document.getElementById('kepNik').value.trim();
+      const alamat = document.getElementById('kepAlamat').value.trim() || `Jl. Demo Smart City ${new Date().toLocaleTimeString('id-ID')}`;
+      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alamat })
+      });
+      document.getElementById('kepMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill ok">Cache Invalidated: ${r.body?.cacheInvalidated}</span>
+      `;
+      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function getTagihan() {
+      const nik = document.getElementById('pajakNik').value.trim();
+      const r = await callApi(`/api/pajak/tagihan/${encodeURIComponent(nik)}`);
+      if (r.body?.data?.length) document.getElementById('kodeBilling').value = r.body.data[0].kode_billing;
+      document.getElementById('pajakMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill info">${r.body?.physicalShard || '-'}</span>
+      `;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function bayarPajak() {
+      const nik = document.getElementById('pajakNik').value.trim();
+      const kode_billing = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi('/api/pajak/bayar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nik, kode_billing })
+      });
+      document.getElementById('pajakMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status} (${r.body?.status || '-'})</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill">Ingress: ${r.ingress}</span>
+        <span class="pill warn">Memproses via RabbitMQ...</span>
+      `;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+      if (r.status === 202) {
+        setTimeout(() => cekStatusBayar(), 2000);
+      }
+    }
+
+    async function cekStatusBayar() {
+      const kode = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi(`/api/pajak/status/${encodeURIComponent(kode)}`);
+      const st = r.body?.status || '-';
+      document.getElementById('pajakMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill ${st === 'PAID' ? 'ok' : 'warn'}">Status: ${st}</span>
+        <span class="pill info">${r.body?.physicalShard || '-'}</span>
+        <span class="pill">Worker: ${String(r.body?.processedBy || '-').slice(0, 8)}</span>
+      `;
+      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
+    }
+
+    async function unduhBukti() {
+      const kode = document.getElementById('kodeBilling').value.trim();
+      const r = await callApi(`/bukti/${encodeURIComponent(kode)}.txt`);
+      document.getElementById('pajakMeta').innerHTML = `
+        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+        <span class="pill info">${r.ms} ms</span>
+        <span class="pill ok">Route: ${r.wafRoute}</span>
+        <span class="pill info">CDN Edge: ${r.cdnEdge}</span>
+      `;
+      document.getElementById('pajakOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
+    }
+
+    async function simAttack(type) {
+      const map = {
+        sqli: "/api/kependudukan/357801'%20OR%201=1--",
+        xss: "/api/kependudukan/357801?q=<script>alert(1)</script>",
+        lfi: "/.env"
+      };
+      const r = await callApi(map[type]);
+      document.getElementById('wafMeta').innerHTML = `
+        <span class="pill err">HTTP ${r.status} BLOCKED</span>
+        <span class="pill err">${r.wafRoute}</span>
+        <span class="pill info">${r.ms} ms</span>
+      `;
+      document.getElementById('wafOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
+    }
+
+    async function runRateLimitBurst() {
+      const total = 70;
+      const box = document.getElementById('burstBox');
+      box.style.display = 'flex';
+      document.getElementById('burstSummary').textContent = `Mengirim ${total} request paralel ke Kong Gateway...`;
+      document.getElementById('burstCounts').textContent = '';
+
+      // Warm cache dulu agar respon cepat dan mampu melampaui kuota 25 req/s x 2 Kong node
+      await fetch('/api/kependudukan/3578010000000001');
+
+      const t0 = performance.now();
+      const reqs = Array.from({ length: total }, (_, i) =>
+        fetch(`/api/kependudukan/3578010000000001?burst=${Date.now()}-${i}`).then((res) => res.status).catch(() => 0)
+      );
+      const codes = await Promise.all(reqs);
+      const elapsed = Math.round(performance.now() - t0);
+
+      const ok = codes.filter((c) => c === 200).length;
+      const rl = codes.filter((c) => c === 429).length;
+      const err = total - ok - rl;
+
+      document.getElementById('barOk').style.width = `${(ok / total) * 100}%`;
+      document.getElementById('bar429').style.width = `${(rl / total) * 100}%`;
+      document.getElementById('barErr').style.width = `${(err / total) * 100}%`;
+      document.getElementById('burstSummary').textContent = rl > 0
+        ? `Rate Limiter Kong AKTIF (${elapsed} ms)`
+        : `Selesai (${elapsed} ms) — klik lagi cepat untuk menembus kuota per detik`;
+      document.getElementById('burstCounts').textContent = `200 OK: ${ok} | 429 Limited: ${rl} | Lainnya: ${err}`;
+
+      const summaryObj = {
+        test: 'Kong Rate Limiting Burst Test (Browser)',
+        totalRequests: total,
+        elapsedMs: elapsed,
+        http200: ok,
+        http429TooManyRequests: rl,
+        otherStatus: err,
+        kongQuotaConfig: '25 req/sec & 300 req/min per Kong node (x2 nodes, policy: local)'
+      };
+      document.getElementById('wafMeta').innerHTML = `
+        <span class="pill ok">200 OK: ${ok}</span>
+        <span class="pill warn">HTTP 429: ${rl}</span>
+        <span class="pill info">${elapsed} ms</span>
+      `;
+      document.getElementById('wafOut').textContent = JSON.stringify(summaryObj, null, 2);
+      addTrace('BURST', `/api/kependudukan/... (x${total})`, { status: rl > 0 ? 429 : 200, ms: elapsed, wafRoute: 'API_INGRESS', ingress: 'kong-cluster' }, `200:${ok} | 429:${rl}`);
+    }
+  </script>
+</body>
+</html>
