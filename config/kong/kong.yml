@@ -5,6 +5,18 @@ upstreams:
   - name: auth-upstream
     algorithm: round-robin
     healthchecks:
+      active:
+        http_path: /health
+        timeout: 2
+        healthy:
+          interval: 3
+          successes: 1
+          http_statuses: [200]
+        unhealthy:
+          interval: 2
+          http_failures: 2
+          tcp_failures: 2
+          timeouts: 2
       passive:
         healthy:
           successes: 2
@@ -21,6 +33,18 @@ upstreams:
   - name: kep-upstream
     algorithm: round-robin
     healthchecks:
+      active:
+        http_path: /health
+        timeout: 2
+        healthy:
+          interval: 3
+          successes: 1
+          http_statuses: [200]
+        unhealthy:
+          interval: 2
+          http_failures: 2
+          tcp_failures: 2
+          timeouts: 2
       passive:
         healthy:
           successes: 2
@@ -37,6 +61,18 @@ upstreams:
   - name: pajak-upstream
     algorithm: round-robin
     healthchecks:
+      active:
+        http_path: /health
+        timeout: 2
+        healthy:
+          interval: 3
+          successes: 1
+          http_statuses: [200]
+        unhealthy:
+          interval: 2
+          http_failures: 2
+          tcp_failures: 2
+          timeouts: 2
       passive:
         healthy:
           successes: 2
@@ -54,7 +90,7 @@ services:
   - name: auth-service
     host: auth-upstream
     protocol: http
-    connect_timeout: 5000
+    connect_timeout: 3000
     read_timeout: 15000
     write_timeout: 15000
     routes:
@@ -66,7 +102,7 @@ services:
   - name: kep-service
     host: kep-upstream
     protocol: http
-    connect_timeout: 5000
+    connect_timeout: 3000
     read_timeout: 15000
     write_timeout: 15000
     routes:
@@ -78,7 +114,7 @@ services:
   - name: pajak-service
     host: pajak-upstream
     protocol: http
-    connect_timeout: 5000
+    connect_timeout: 3000
     read_timeout: 15000
     write_timeout: 15000
     routes:
