@@ -104,6 +104,7 @@
     }
     button:hover { filter: brightness(1.08); transform: translateY(-1px); }
     button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.6; cursor: wait; transform: none; }
     button.sec { background: #1e293b; color: #e2e8f0; border: 1px solid var(--border-hi); }
     button.sec:hover { border-color: var(--accent); }
     button.danger { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; }
@@ -221,8 +222,8 @@
         <div class="row">
           <input id="authNik" value="3578010000000001" placeholder="NIK Warga" />
           <input id="authPass" type="password" value="demo123" placeholder="Password" />
-          <button onclick="doLogin()">Login</button>
-          <button class="sec" onclick="doVerify()">Verify Token</button>
+          <button type="button" id="btnLogin">Login</button>
+          <button type="button" id="btnVerify" class="sec">Verify Token</button>
         </div>
         <div class="meta-bar" id="authMeta">
           <span class="pill">Status: Belum login</span>
@@ -237,18 +238,18 @@
           <span class="tag ok">kep-svc &rarr; 12 Logical Shards</span>
         </div>
         <div class="row">
-          <select id="kepPreset" onchange="document.getElementById('kepNik').value=this.value">
+          <select id="kepPreset">
             <option value="3578010000000001">Shard 1 &mdash; NIK ...0001 (LS 1)</option>
             <option value="3578010000000004">Shard 2 &mdash; NIK ...0004 (LS 4)</option>
             <option value="3578010000000008">Shard 3 &mdash; NIK ...0008 (LS 8)</option>
           </select>
           <input id="kepNik" value="3578010000000001" />
-          <button onclick="getKep()">Cek NIK</button>
-          <button class="sec" onclick="testAllShards()">Uji 3 Shard</button>
+          <button type="button" id="btnGetKep">Cek NIK</button>
+          <button type="button" id="btnTestAllShards" class="sec">Uji 3 Shard</button>
         </div>
         <div class="row">
           <input id="kepAlamat" placeholder="Alamat baru untuk uji PUT + Cache Invalidation" />
-          <button class="sec" onclick="putKep()">Update (PUT)</button>
+          <button type="button" id="btnPutKep" class="sec">Update (PUT)</button>
         </div>
         <div class="meta-bar" id="kepMeta">
           <span class="pill">Tip: Klik "Cek NIK" 2x untuk melihat Redis MISS &rarr; HIT</span>
@@ -264,13 +265,13 @@
         </div>
         <div class="row">
           <input id="pajakNik" value="3578010000000002" placeholder="NIK Warga" />
-          <button class="sec" onclick="getTagihan()">Cek Tagihan</button>
+          <button type="button" id="btnGetTagihan" class="sec">Cek Tagihan</button>
           <input id="kodeBilling" value="PJK2026-000002" placeholder="Kode Billing" />
         </div>
         <div class="row">
-          <button onclick="bayarPajak()">Bayar Pajak (Async 202)</button>
-          <button class="sec" onclick="cekStatusBayar()">Cek Status</button>
-          <button class="sec" onclick="unduhBukti()">Bukti Bayar (CDN)</button>
+          <button type="button" id="btnBayarPajak">Bayar Pajak (Async 202)</button>
+          <button type="button" id="btnCekStatusBayar" class="sec">Cek Status</button>
+          <button type="button" id="btnUnduhBukti" class="sec">Bukti Bayar (CDN)</button>
         </div>
         <div class="meta-bar" id="pajakMeta">
           <span class="pill">Alur: POST 202 &rarr; Antrean RabbitMQ &rarr; Worker &rarr; MinIO EC:2 &rarr; CDN Edge</span>
@@ -285,10 +286,10 @@
           <span class="tag err">OWASP Trap + HTTP 429</span>
         </div>
         <div class="row">
-          <button class="danger" onclick="simAttack('sqli')">SQL Injection</button>
-          <button class="danger" onclick="simAttack('xss')">XSS Payload</button>
-          <button class="danger" onclick="simAttack('lfi')">LFI / .env Probe</button>
-          <button class="warn-btn" onclick="runRateLimitBurst()">Burst Rate Limit (429)</button>
+          <button type="button" id="btnAttackSqli" class="danger">SQL Injection</button>
+          <button type="button" id="btnAttackXss" class="danger">XSS Payload</button>
+          <button type="button" id="btnAttackLfi" class="danger">LFI / .env Probe</button>
+          <button type="button" id="btnRateLimitBurst" class="warn-btn">Burst Rate Limit (429)</button>
         </div>
         <div class="burst-box" id="burstBox">
           <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
@@ -312,7 +313,7 @@
     <section class="trace-card">
       <div class="trace-head">
         <h3>Live Request Trace (Jejak Routing Infrastruktur)</h3>
-        <button class="sec" style="padding:5px 10px; font-size:0.76rem;" onclick="clearTrace()">Bersihkan Log</button>
+        <button type="button" id="btnClearTrace" class="sec" style="padding:5px 10px; font-size:0.76rem;">Bersihkan Log</button>
       </div>
       <div class="table-wrap">
         <table>
@@ -340,290 +341,399 @@
   </div>
 
   <script>
-    let currentToken = '';
-    let stats = { total: 0, totalMs: 0, traps: 0 };
-    const traceRows = [];
+    (function () {
+      let currentToken = '';
+      const stats = { total: 0, totalMs: 0, traps: 0 };
+      const traceRows = [];
 
-    function statusClass(code) {
-      if (code >= 200 && code < 300) return 'ok';
-      if (code === 429) return 'warn';
-      return 'err';
-    }
-
-    function updateKpi(r) {
-      stats.total += 1;
-      stats.totalMs += r.ms;
-      if (r.wafRoute === 'DIVERTED_TO_HONEYPOT') stats.traps += 1;
-      document.getElementById('kpiTotal').textContent = stats.total;
-      document.getElementById('kpiAvg').textContent = `${Math.round(stats.totalMs / stats.total)} ms`;
-      if (r.ingress && r.ingress !== '-') document.getElementById('kpiIngress').textContent = r.ingress;
-      if (r.rlSec !== null && r.rlMin !== null) {
-        document.getElementById('kpiRl').textContent = `${r.rlSec}/dtk | ${r.rlMin}/mnt`;
+      function statusClass(code) {
+        if (code >= 200 && code < 300) return 'ok';
+        if (code === 429) return 'warn';
+        return 'err';
       }
-      document.getElementById('kpiTrap').textContent = stats.traps;
-    }
 
-    function addTrace(method, url, r, extra) {
-      const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
-      traceRows.unshift({ now, method, url, status: r.status, ms: r.ms, route: r.wafRoute, ingress: r.ingress, extra });
-      if (traceRows.length > 25) traceRows.pop();
-      const tbody = document.getElementById('traceBody');
-      tbody.innerHTML = traceRows.map((row) => `
-        <tr>
-          <td>${row.now}</td>
-          <td><strong>${row.method}</strong> ${row.url}</td>
-          <td><span class="pill ${statusClass(row.status)}">${row.status}</span></td>
-          <td>${row.ms} ms</td>
-          <td><span class="pill ${row.route === 'DIVERTED_TO_HONEYPOT' ? 'err' : 'info'}">${row.route}</span></td>
-          <td>${row.ingress}</td>
-          <td style="color:#cbd5e1;">${row.extra || '-'}</td>
-        </tr>
-      `).join('');
-    }
-
-    function clearTrace() {
-      traceRows.length = 0;
-      document.getElementById('traceBody').innerHTML = '<tr><td colspan="7" style="color:var(--muted); text-align:center;">Log dibersihkan.</td></tr>';
-    }
-
-    async function callApi(url, opts = {}, record = true) {
-      const method = (opts.method || 'GET').toUpperCase();
-      const t0 = performance.now();
-      const res = await fetch(url, opts);
-      const ms = Math.round(performance.now() - t0);
-      const text = await res.text();
-      let parsed = text;
-      try { parsed = JSON.parse(text); } catch (_) {}
-
-      const r = {
-        status: res.status,
-        ms,
-        wafRoute: res.headers.get('X-WAF-Action') || res.headers.get('X-WAF-Route') || '-',
-        ingress: res.headers.get('X-Ingress-Node') || '-',
-        cdnEdge: res.headers.get('X-CDN-Edge-Cache') || '-',
-        rlSec: res.headers.get('X-RateLimit-Remaining-Second'),
-        rlMin: res.headers.get('X-RateLimit-Remaining-Minute'),
-        body: parsed
-      };
-
-      if (record) {
-        updateKpi(r);
-        let extra = '-';
-        if (parsed && typeof parsed === 'object') {
-          const parts = [];
-          if (parsed.physicalShard) parts.push(parsed.physicalShard);
-          if (parsed.logicalShardId) parts.push(`LS-${parsed.logicalShardId}`);
-          if (parsed.cache) parts.push(`Cache:${parsed.cache}`);
-          if (parsed.threat) parts.push(`Threat:${parsed.threat}`);
-          if (parsed.servedBy) parts.push(`Pod:${String(parsed.servedBy).slice(0, 8)}`);
-          if (parts.length) extra = parts.join(' | ');
-        } else if (r.cdnEdge !== '-') {
-          extra = `CDN Edge: ${r.cdnEdge}`;
+      function updateKpi(r) {
+        stats.total += 1;
+        stats.totalMs += r.ms;
+        if (r.wafRoute === 'DIVERTED_TO_HONEYPOT') stats.traps += 1;
+        document.getElementById('kpiTotal').textContent = stats.total;
+        document.getElementById('kpiAvg').textContent = `${Math.round(stats.totalMs / stats.total)} ms`;
+        if (r.ingress && r.ingress !== '-') document.getElementById('kpiIngress').textContent = r.ingress;
+        if (r.rlSec !== null && r.rlMin !== null) {
+          document.getElementById('kpiRl').textContent = `${r.rlSec}/dtk | ${r.rlMin}/mnt`;
         }
-        addTrace(method, url, r, extra);
+        document.getElementById('kpiTrap').textContent = stats.traps;
       }
-      return r;
-    }
 
-    async function doLogin() {
-      const nik = document.getElementById('authNik').value.trim();
-      const password = document.getElementById('authPass').value;
-      const r = await callApi('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nik, password })
-      });
-      if (r.body && r.body.token) currentToken = r.body.token;
-      document.getElementById('authMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill">${r.body?.physicalShard || '-'}</span>
-        <span class="pill ${r.body?.sessionStored ? 'ok' : 'warn'}">Redis Session: ${r.body?.sessionStored ? 'STORED' : 'NO'}</span>
-        <span class="pill">Ingress: ${r.ingress}</span>
-      `;
-      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
-    }
-
-    async function doVerify() {
-      const r = await callApi('/api/auth/verify', {
-        headers: { Authorization: `Bearer ${currentToken}` }
-      });
-      document.getElementById('authMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill">Ingress: ${r.ingress}</span>
-        <span class="pill">Pod: ${String(r.body?.servedBy || '-').slice(0, 8)}</span>
-      `;
-      document.getElementById('authOut').textContent = JSON.stringify(r.body, null, 2);
-    }
-
-    async function getKep() {
-      const nik = document.getElementById('kepNik').value.trim();
-      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`);
-      const cacheCls = r.body?.cache === 'HIT' ? 'ok' : 'warn';
-      document.getElementById('kepMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill info">${r.body?.physicalShard || '-'} (LS ${r.body?.logicalShardId || '-'})</span>
-        <span class="pill ${cacheCls}">Redis Cache: ${r.body?.cache || '-'}</span>
-        <span class="pill">Ingress: ${r.ingress}</span>
-      `;
-      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
-    }
-
-    async function testAllShards() {
-      const niks = ['3578010000000001', '3578010000000004', '3578010000000008'];
-      const results = await Promise.all(niks.map((n) => callApi(`/api/kependudukan/${n}`)));
-      const summary = results.map((r) => ({
-        nik: r.body?.data?.nik,
-        nama: r.body?.data?.nama,
-        logicalShardId: r.body?.logicalShardId,
-        physicalShard: r.body?.physicalShard,
-        cache: r.body?.cache,
-        latencyMs: r.ms,
-        servedBy: r.body?.servedBy
-      }));
-      document.getElementById('kepMeta').innerHTML = `
-        <span class="pill ok">3 Physical Shards Terverifikasi</span>
-        <span class="pill info">pgbouncer-s1 &bull; s2 &bull; s3</span>
-      `;
-      document.getElementById('kepOut').textContent = JSON.stringify(summary, null, 2);
-    }
-
-    async function putKep() {
-      const nik = document.getElementById('kepNik').value.trim();
-      const alamat = document.getElementById('kepAlamat').value.trim() || `Jl. Demo Smart City ${new Date().toLocaleTimeString('id-ID')}`;
-      const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alamat })
-      });
-      document.getElementById('kepMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill ok">Cache Invalidated: ${r.body?.cacheInvalidated}</span>
-      `;
-      document.getElementById('kepOut').textContent = JSON.stringify(r.body, null, 2);
-    }
-
-    async function getTagihan() {
-      const nik = document.getElementById('pajakNik').value.trim();
-      const r = await callApi(`/api/pajak/tagihan/${encodeURIComponent(nik)}`);
-      if (r.body?.data?.length) document.getElementById('kodeBilling').value = r.body.data[0].kode_billing;
-      document.getElementById('pajakMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill info">${r.body?.physicalShard || '-'}</span>
-      `;
-      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
-    }
-
-    async function bayarPajak() {
-      const nik = document.getElementById('pajakNik').value.trim();
-      const kode_billing = document.getElementById('kodeBilling').value.trim();
-      const r = await callApi('/api/pajak/bayar', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nik, kode_billing })
-      });
-      document.getElementById('pajakMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status} (${r.body?.status || '-'})</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill">Ingress: ${r.ingress}</span>
-        <span class="pill warn">Memproses via RabbitMQ...</span>
-      `;
-      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
-      if (r.status === 202) {
-        setTimeout(() => cekStatusBayar(), 2000);
+      function addTrace(method, url, r, extra) {
+        const now = new Date().toLocaleTimeString('id-ID', { hour12: false });
+        traceRows.unshift({ now, method, url, status: r.status, ms: r.ms, route: r.wafRoute, ingress: r.ingress, extra });
+        if (traceRows.length > 25) traceRows.pop();
+        const tbody = document.getElementById('traceBody');
+        tbody.innerHTML = traceRows.map((row) => `
+          <tr>
+            <td>${row.now}</td>
+            <td><strong>${row.method}</strong> ${row.url}</td>
+            <td><span class="pill ${statusClass(row.status)}">${row.status}</span></td>
+            <td>${row.ms} ms</td>
+            <td><span class="pill ${row.route === 'DIVERTED_TO_HONEYPOT' ? 'err' : 'info'}">${row.route}</span></td>
+            <td>${row.ingress}</td>
+            <td style="color:#cbd5e1;">${row.extra || '-'}</td>
+          </tr>
+        `).join('');
       }
-    }
 
-    async function cekStatusBayar() {
-      const kode = document.getElementById('kodeBilling').value.trim();
-      const r = await callApi(`/api/pajak/status/${encodeURIComponent(kode)}`);
-      const st = r.body?.status || '-';
-      document.getElementById('pajakMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill ${st === 'PAID' ? 'ok' : 'warn'}">Status: ${st}</span>
-        <span class="pill info">${r.body?.physicalShard || '-'}</span>
-        <span class="pill">Worker: ${String(r.body?.processedBy || '-').slice(0, 8)}</span>
-      `;
-      document.getElementById('pajakOut').textContent = JSON.stringify(r.body, null, 2);
-    }
+      function clearTrace() {
+        traceRows.length = 0;
+        document.getElementById('traceBody').innerHTML = '<tr><td colspan="7" style="color:var(--muted); text-align:center;">Log dibersihkan.</td></tr>';
+      }
 
-    async function unduhBukti() {
-      const kode = document.getElementById('kodeBilling').value.trim();
-      const r = await callApi(`/bukti/${encodeURIComponent(kode)}.txt`);
-      document.getElementById('pajakMeta').innerHTML = `
-        <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
-        <span class="pill info">${r.ms} ms</span>
-        <span class="pill ok">Route: ${r.wafRoute}</span>
-        <span class="pill info">CDN Edge: ${r.cdnEdge}</span>
-      `;
-      document.getElementById('pajakOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
-    }
+      function formatOut(body) {
+        return typeof body === 'string' ? body : JSON.stringify(body, null, 2);
+      }
 
-    async function simAttack(type) {
-      const map = {
-        sqli: "/api/kependudukan/357801'%20OR%201=1--",
-        xss: "/api/kependudukan/357801?q=<script>alert(1)</script>",
-        lfi: "/.env"
-      };
-      const r = await callApi(map[type]);
-      document.getElementById('wafMeta').innerHTML = `
-        <span class="pill err">HTTP ${r.status} BLOCKED</span>
-        <span class="pill err">${r.wafRoute}</span>
-        <span class="pill info">${r.ms} ms</span>
-      `;
-      document.getElementById('wafOut').textContent = typeof r.body === 'string' ? r.body : JSON.stringify(r.body, null, 2);
-    }
+      function showPanelError(metaId, outId, err) {
+        const msg = (err && err.message) ? err.message : String(err || 'Unknown error');
+        document.getElementById(metaId).innerHTML = `<span class="pill err">REQUEST ERROR</span>`;
+        document.getElementById(outId).textContent = JSON.stringify({ error: 'Gagal menghubungi server', detail: msg }, null, 2);
+      }
 
-    async function runRateLimitBurst() {
-      const total = 70;
-      const box = document.getElementById('burstBox');
-      box.style.display = 'flex';
-      document.getElementById('burstSummary').textContent = `Mengirim ${total} request paralel ke Kong Gateway...`;
-      document.getElementById('burstCounts').textContent = '';
+      async function callApi(url, opts = {}, record = true) {
+        const method = (opts.method || 'GET').toUpperCase();
+        const t0 = performance.now();
+        try {
+          const res = await fetch(url, opts);
+          const ms = Math.round(performance.now() - t0);
+          const text = await res.text();
+          let parsed = text;
+          try { parsed = JSON.parse(text); } catch (_) {}
 
-      // Warm cache dulu agar respon cepat dan mampu melampaui kuota 25 req/s x 2 Kong node
-      await fetch('/api/kependudukan/3578010000000001');
+          const r = {
+            ok: res.ok,
+            status: res.status,
+            ms,
+            wafRoute: res.headers.get('X-WAF-Action') || res.headers.get('X-WAF-Route') || '-',
+            ingress: res.headers.get('X-Ingress-Node') || '-',
+            cdnEdge: res.headers.get('X-CDN-Edge-Cache') || '-',
+            rlSec: res.headers.get('X-RateLimit-Remaining-Second'),
+            rlMin: res.headers.get('X-RateLimit-Remaining-Minute'),
+            body: parsed
+          };
 
-      const t0 = performance.now();
-      const reqs = Array.from({ length: total }, (_, i) =>
-        fetch(`/api/kependudukan/3578010000000001?burst=${Date.now()}-${i}`).then((res) => res.status).catch(() => 0)
-      );
-      const codes = await Promise.all(reqs);
-      const elapsed = Math.round(performance.now() - t0);
+          if (record) {
+            updateKpi(r);
+            let extra = '-';
+            if (parsed && typeof parsed === 'object') {
+              const parts = [];
+              if (parsed.physicalShard) parts.push(parsed.physicalShard);
+              if (parsed.logicalShardId !== undefined) parts.push(`LS-${parsed.logicalShardId}`);
+              if (parsed.cache) parts.push(`Cache:${parsed.cache}`);
+              if (parsed.threat) parts.push(`Threat:${parsed.threat}`);
+              if (parsed.servedBy) parts.push(`Pod:${String(parsed.servedBy).slice(0, 8)}`);
+              if (parts.length) extra = parts.join(' | ');
+            } else if (r.cdnEdge !== '-') {
+              extra = `CDN Edge: ${r.cdnEdge}`;
+            }
+            addTrace(method, url, r, extra);
+          }
+          return r;
+        } catch (err) {
+          const ms = Math.round(performance.now() - t0);
+          const r = {
+            ok: false,
+            status: 0,
+            ms,
+            wafRoute: 'NETWORK_ERROR',
+            ingress: '-',
+            cdnEdge: '-',
+            rlSec: null,
+            rlMin: null,
+            body: { error: 'Network / Fetch Error', detail: err && err.message ? err.message : String(err) }
+          };
+          if (record) {
+            updateKpi(r);
+            addTrace(method, url, r, r.body.detail);
+          }
+          return r;
+        }
+      }
 
-      const ok = codes.filter((c) => c === 200).length;
-      const rl = codes.filter((c) => c === 429).length;
-      const err = total - ok - rl;
+      async function doLogin() {
+        try {
+          const nik = document.getElementById('authNik').value.trim();
+          const password = document.getElementById('authPass').value;
+          const r = await callApi('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nik, password })
+          });
+          if (r.body && r.body.token) currentToken = r.body.token;
+          document.getElementById('authMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill">${r.body?.physicalShard || '-'}</span>
+            <span class="pill ${r.body?.sessionStored ? 'ok' : 'warn'}">Redis Session: ${r.body?.sessionStored ? 'STORED' : 'NO'}</span>
+            <span class="pill">Ingress: ${r.ingress}</span>
+          `;
+          document.getElementById('authOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('authMeta', 'authOut', err);
+        }
+      }
 
-      document.getElementById('barOk').style.width = `${(ok / total) * 100}%`;
-      document.getElementById('bar429').style.width = `${(rl / total) * 100}%`;
-      document.getElementById('barErr').style.width = `${(err / total) * 100}%`;
-      document.getElementById('burstSummary').textContent = rl > 0
-        ? `Rate Limiter Kong AKTIF (${elapsed} ms)`
-        : `Selesai (${elapsed} ms) — klik lagi cepat untuk menembus kuota per detik`;
-      document.getElementById('burstCounts').textContent = `200 OK: ${ok} | 429 Limited: ${rl} | Lainnya: ${err}`;
+      async function doVerify() {
+        try {
+          const r = await callApi('/api/auth/verify', {
+            headers: { Authorization: `Bearer ${currentToken}` }
+          });
+          document.getElementById('authMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill">Ingress: ${r.ingress}</span>
+            <span class="pill">Pod: ${String(r.body?.servedBy || '-').slice(0, 8)}</span>
+          `;
+          document.getElementById('authOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('authMeta', 'authOut', err);
+        }
+      }
 
-      const summaryObj = {
-        test: 'Kong Rate Limiting Burst Test (Browser)',
-        totalRequests: total,
-        elapsedMs: elapsed,
-        http200: ok,
-        http429TooManyRequests: rl,
-        otherStatus: err,
-        kongQuotaConfig: '25 req/sec & 300 req/min per Kong node (x2 nodes, policy: local)'
-      };
-      document.getElementById('wafMeta').innerHTML = `
-        <span class="pill ok">200 OK: ${ok}</span>
-        <span class="pill warn">HTTP 429: ${rl}</span>
-        <span class="pill info">${elapsed} ms</span>
-      `;
-      document.getElementById('wafOut').textContent = JSON.stringify(summaryObj, null, 2);
-      addTrace('BURST', `/api/kependudukan/... (x${total})`, { status: rl > 0 ? 429 : 200, ms: elapsed, wafRoute: 'API_INGRESS', ingress: 'kong-cluster' }, `200:${ok} | 429:${rl}`);
-    }
+      async function getKep() {
+        try {
+          const nik = document.getElementById('kepNik').value.trim();
+          const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`);
+          const cacheCls = r.body?.cache === 'HIT' ? 'ok' : 'warn';
+          document.getElementById('kepMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill info">${r.body?.physicalShard || '-'} (LS ${r.body?.logicalShardId ?? '-'})</span>
+            <span class="pill ${cacheCls}">Redis Cache: ${r.body?.cache || '-'}</span>
+            <span class="pill">Ingress: ${r.ingress}</span>
+          `;
+          document.getElementById('kepOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('kepMeta', 'kepOut', err);
+        }
+      }
+
+      async function testAllShards() {
+        try {
+          const niks = ['3578010000000001', '3578010000000004', '3578010000000008'];
+          const results = await Promise.all(niks.map((n) => callApi(`/api/kependudukan/${n}`)));
+          const summary = results.map((r) => ({
+            status: r.status,
+            nik: r.body?.data?.nik,
+            nama: r.body?.data?.nama,
+            logicalShardId: r.body?.logicalShardId,
+            physicalShard: r.body?.physicalShard,
+            cache: r.body?.cache,
+            latencyMs: r.ms,
+            servedBy: r.body?.servedBy,
+            error: r.body?.error
+          }));
+          document.getElementById('kepMeta').innerHTML = `
+            <span class="pill ok">3 Physical Shards Terverifikasi</span>
+            <span class="pill info">pgbouncer-s1 &bull; s2 &bull; s3</span>
+          `;
+          document.getElementById('kepOut').textContent = JSON.stringify(summary, null, 2);
+        } catch (err) {
+          showPanelError('kepMeta', 'kepOut', err);
+        }
+      }
+
+      async function putKep() {
+        try {
+          const nik = document.getElementById('kepNik').value.trim();
+          const alamat = document.getElementById('kepAlamat').value.trim() || `Jl. Demo Smart City ${new Date().toLocaleTimeString('id-ID')}`;
+          const r = await callApi(`/api/kependudukan/${encodeURIComponent(nik)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alamat })
+          });
+          document.getElementById('kepMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill ok">Cache Invalidated: ${r.body?.cacheInvalidated ?? '-'}</span>
+          `;
+          document.getElementById('kepOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('kepMeta', 'kepOut', err);
+        }
+      }
+
+      async function getTagihan() {
+        try {
+          const nik = document.getElementById('pajakNik').value.trim();
+          const r = await callApi(`/api/pajak/tagihan/${encodeURIComponent(nik)}`);
+          if (r.body?.data?.length) document.getElementById('kodeBilling').value = r.body.data[0].kode_billing;
+          document.getElementById('pajakMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill info">${r.body?.physicalShard || '-'}</span>
+          `;
+          document.getElementById('pajakOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('pajakMeta', 'pajakOut', err);
+        }
+      }
+
+      async function bayarPajak() {
+        try {
+          const nik = document.getElementById('pajakNik').value.trim();
+          const kode_billing = document.getElementById('kodeBilling').value.trim();
+          const r = await callApi('/api/pajak/bayar', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nik, kode_billing })
+          });
+          document.getElementById('pajakMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status} (${r.body?.status || '-'})</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill">Ingress: ${r.ingress}</span>
+            <span class="pill warn">Memproses via RabbitMQ...</span>
+          `;
+          document.getElementById('pajakOut').textContent = formatOut(r.body);
+          if (r.status === 202) {
+            setTimeout(() => cekStatusBayar(), 2000);
+          }
+        } catch (err) {
+          showPanelError('pajakMeta', 'pajakOut', err);
+        }
+      }
+
+      async function cekStatusBayar() {
+        try {
+          const kode = document.getElementById('kodeBilling').value.trim();
+          const r = await callApi(`/api/pajak/status/${encodeURIComponent(kode)}`);
+          const st = r.body?.status || '-';
+          document.getElementById('pajakMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill ${st === 'PAID' ? 'ok' : 'warn'}">Status: ${st}</span>
+            <span class="pill info">${r.body?.physicalShard || '-'}</span>
+            <span class="pill">Worker: ${String(r.body?.processedBy || '-').slice(0, 8)}</span>
+          `;
+          document.getElementById('pajakOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('pajakMeta', 'pajakOut', err);
+        }
+      }
+
+      async function unduhBukti() {
+        try {
+          const kode = document.getElementById('kodeBilling').value.trim();
+          const r = await callApi(`/bukti/${encodeURIComponent(kode)}.txt`);
+          document.getElementById('pajakMeta').innerHTML = `
+            <span class="pill ${statusClass(r.status)}">HTTP ${r.status}</span>
+            <span class="pill info">${r.ms} ms</span>
+            <span class="pill ok">Route: ${r.wafRoute}</span>
+            <span class="pill info">CDN Edge: ${r.cdnEdge}</span>
+          `;
+          document.getElementById('pajakOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('pajakMeta', 'pajakOut', err);
+        }
+      }
+
+      async function simAttack(type) {
+        try {
+          const map = {
+            sqli: "/api/kependudukan/357801'%20OR%201=1--",
+            xss: '/api/kependudukan/357801?q=' + '<' + 'script>alert(1)<' + '/script>',
+            lfi: "/.env"
+          };
+          const r = await callApi(map[type]);
+          document.getElementById('wafMeta').innerHTML = `
+            <span class="pill err">HTTP ${r.status} BLOCKED</span>
+            <span class="pill err">${r.wafRoute}</span>
+            <span class="pill info">${r.ms} ms</span>
+          `;
+          document.getElementById('wafOut').textContent = formatOut(r.body);
+        } catch (err) {
+          showPanelError('wafMeta', 'wafOut', err);
+        }
+      }
+
+      async function runRateLimitBurst() {
+        const btn = document.getElementById('btnRateLimitBurst');
+        try {
+          btn.disabled = true;
+          const total = 70;
+          const box = document.getElementById('burstBox');
+          box.style.display = 'flex';
+          document.getElementById('burstSummary').textContent = `Mengirim ${total} request paralel ke Kong Gateway...`;
+          document.getElementById('burstCounts').textContent = '';
+
+          // Warm cache dulu agar respon cepat dan mampu melampaui kuota 25 req/s x 2 Kong node
+          await fetch('/api/kependudukan/3578010000000001').catch(() => null);
+
+          const t0 = performance.now();
+          const reqs = Array.from({ length: total }, (_, i) =>
+            fetch(`/api/kependudukan/3578010000000001?burst=${Date.now()}-${i}`).then((res) => res.status).catch(() => 0)
+          );
+          const codes = await Promise.all(reqs);
+          const elapsed = Math.round(performance.now() - t0);
+
+          const ok = codes.filter((c) => c === 200).length;
+          const rl = codes.filter((c) => c === 429).length;
+          const err = total - ok - rl;
+
+          document.getElementById('barOk').style.width = `${(ok / total) * 100}%`;
+          document.getElementById('bar429').style.width = `${(rl / total) * 100}%`;
+          document.getElementById('barErr').style.width = `${(err / total) * 100}%`;
+          document.getElementById('burstSummary').textContent = rl > 0
+            ? `Rate Limiter Kong AKTIF (${elapsed} ms)`
+            : `Selesai (${elapsed} ms) — klik lagi cepat untuk menembus kuota per detik`;
+          document.getElementById('burstCounts').textContent = `200 OK: ${ok} | 429 Limited: ${rl} | Lainnya: ${err}`;
+
+          const summaryObj = {
+            test: 'Kong Rate Limiting Burst Test (Browser)',
+            totalRequests: total,
+            elapsedMs: elapsed,
+            http200: ok,
+            http429TooManyRequests: rl,
+            otherStatus: err,
+            kongQuotaConfig: '25 req/sec & 300 req/min per Kong node (x2 nodes, policy: local)'
+          };
+          document.getElementById('wafMeta').innerHTML = `
+            <span class="pill ok">200 OK: ${ok}</span>
+            <span class="pill warn">HTTP 429: ${rl}</span>
+            <span class="pill info">${elapsed} ms</span>
+          `;
+          document.getElementById('wafOut').textContent = JSON.stringify(summaryObj, null, 2);
+          addTrace('BURST', `/api/kependudukan/... (x${total})`, { status: rl > 0 ? 429 : 200, ms: elapsed, wafRoute: 'API_INGRESS', ingress: 'kong-cluster' }, `200:${ok} | 429:${rl}`);
+        } catch (err) {
+          showPanelError('wafMeta', 'wafOut', err);
+        } finally {
+          btn.disabled = false;
+        }
+      }
+
+      function bindEvents() {
+        document.getElementById('btnLogin').addEventListener('click', doLogin);
+        document.getElementById('btnVerify').addEventListener('click', doVerify);
+        document.getElementById('kepPreset').addEventListener('change', (e) => {
+          document.getElementById('kepNik').value = e.target.value;
+        });
+        document.getElementById('btnGetKep').addEventListener('click', getKep);
+        document.getElementById('btnTestAllShards').addEventListener('click', testAllShards);
+        document.getElementById('btnPutKep').addEventListener('click', putKep);
+        document.getElementById('btnGetTagihan').addEventListener('click', getTagihan);
+        document.getElementById('btnBayarPajak').addEventListener('click', bayarPajak);
+        document.getElementById('btnCekStatusBayar').addEventListener('click', cekStatusBayar);
+        document.getElementById('btnUnduhBukti').addEventListener('click', unduhBukti);
+        document.getElementById('btnAttackSqli').addEventListener('click', () => simAttack('sqli'));
+        document.getElementById('btnAttackXss').addEventListener('click', () => simAttack('xss'));
+        document.getElementById('btnAttackLfi').addEventListener('click', () => simAttack('lfi'));
+        document.getElementById('btnRateLimitBurst').addEventListener('click', runRateLimitBurst);
+        document.getElementById('btnClearTrace').addEventListener('click', clearTrace);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindEvents);
+      } else {
+        bindEvents();
+      }
+    })();
   </script>
 </body>
 </html>
